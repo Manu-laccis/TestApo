@@ -33,6 +33,9 @@ object Skins {
 
 enum class BuyResult { OK, NOT_ENOUGH, ALREADY_OWNED, UNKNOWN }
 
+/** Monete di un canestro; bonus = true quando scatta il premio ogni 5 canestri. */
+class Reward(val coins: Int, val bonus: Boolean)
+
 /** Record, monete e palloni posseduti del giocatore. Ogni modifica viene salvata subito. */
 class Profile(private val store: Store) {
 
@@ -42,7 +45,7 @@ class Profile(private val store: Store) {
         private set
     var selected: String = Skins.all[0].id
         private set
-    private var progress: Int = store.getInt(PROGRESS, 0)
+    private var progress: Int = store.getInt(PROGRESS, 0) % BONUS_EVERY
     private val owned = mutableSetOf(Skins.all[0].id)
 
     init {
@@ -60,22 +63,23 @@ class Profile(private val store: Store) {
         }
     }
 
-    /** Da chiamare a ogni canestro: ogni COINS_EVERY canestri danno REWARD monete. Restituisce le monete appena guadagnate. */
-    fun onBasket(): Int {
+    /** Da chiamare a ogni canestro: COINS_PER_BASKET monete, più BONUS ogni BONUS_EVERY canestri. */
+    fun onBasket(): Reward {
         progress++
-        var earned = 0
-        if (progress >= COINS_EVERY) {
+        var earned = COINS_PER_BASKET
+        val bonus = progress >= BONUS_EVERY
+        if (bonus) {
             progress = 0
-            earned = REWARD
-            coins += earned
-            store.putInt(COINS, coins)
+            earned += BONUS
         }
+        coins += earned
+        store.putInt(COINS, coins)
         store.putInt(PROGRESS, progress)
-        return earned
+        return Reward(earned, bonus)
     }
 
-    /** Quanti canestri mancano alla prossima ricompensa. */
-    fun basketsToNextReward(): Int = COINS_EVERY - progress
+    /** Quanti canestri mancano al prossimo bonus. */
+    fun basketsToNextBonus(): Int = BONUS_EVERY - progress
 
     fun owns(id: String): Boolean = id in owned
 
@@ -98,8 +102,9 @@ class Profile(private val store: Store) {
     }
 
     companion object {
-        const val COINS_EVERY = 3
-        const val REWARD = 5
+        const val COINS_PER_BASKET = 2
+        const val BONUS_EVERY = 5
+        const val BONUS = 10
         private const val BEST = "best"
         private const val COINS = "coins"
         private const val OWNED = "owned"

@@ -21,6 +21,14 @@ class ConfettiTest {
     }
 
     @Test
+    fun goldRainUsesOnlyGoldShades() {
+        val c = Confetti(Random(3))
+        c.rain(1080f, 2000f, 60, gold = true)
+        // in oro: canale rosso alto, verde medio-alto, blu basso
+        assertTrue(c.pieces.all { val col = it.color; ((col shr 16) and 0xFF) > 200 && ((col shr 8) and 0xFF) > 150 && (col and 0xFF) <= 130 })
+    }
+
+    @Test
     fun nothingHappensWithoutRain() {
         val c = Confetti(Random(2))
         c.update(1f, 2000f)

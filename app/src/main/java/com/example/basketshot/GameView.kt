@@ -28,6 +28,7 @@ class GameView(
     private var shopMessageAge = 99f
     private var rewardAge = 99f
     private var rewardText = ""
+    private var rewardGold = false
     private val confetti = Confetti()
 
     private var dragging = false
@@ -160,11 +161,16 @@ class GameView(
         profile.updateBest(model.best)
         while (seenBaskets < model.basketCount) {
             seenBaskets++
-            val earned = profile.onBasket()
-            if (earned > 0) {
-                rewardText = "+$earned monete!"
-                rewardAge = 0f
-                confetti.rain(width.toFloat(), height.toFloat())
+            val reward = profile.onBasket()
+            rewardAge = 0f
+            if (reward.bonus) {
+                rewardText = "BONUS! +${reward.coins} monete"
+                rewardGold = true
+                confetti.rain(width.toFloat(), height.toFloat(), 150, gold = true)
+            } else {
+                rewardText = "+${reward.coins} monete"
+                rewardGold = false
+                confetti.rain(width.toFloat(), height.toFloat(), 35)
             }
         }
 
@@ -302,7 +308,7 @@ class GameView(
         c.drawText("${profile.coins}", w * 0.45f, p.top + h * 0.088f + w * 0.018f, text)
         text.textSize = w * 0.032f
         text.color = 0xAAFFFFFF.toInt()
-        c.drawText("  ogni ${Profile.COINS_EVERY} canestri +${Profile.REWARD}", w * 0.56f, p.top + h * 0.088f + w * 0.012f, text)
+        c.drawText("  canestro +${Profile.COINS_PER_BASKET} · ogni ${Profile.BONUS_EVERY} +${Profile.BONUS}", w * 0.56f, p.top + h * 0.088f + w * 0.012f, text)
 
         for ((i, skin) in Skins.all.withIndex()) {
             val row = rowRect(i)
@@ -383,8 +389,8 @@ class GameView(
         c.drawText("${profile.coins}", w - pad - w * 0.065f, h * 0.06f + w * 0.068f, text)
         if (rewardAge < 1.6f) {
             text.textAlign = Paint.Align.CENTER
-            text.textSize = w * 0.06f
-            text.color = 0xFFFFC107.toInt()
+            text.textSize = if (rewardGold) w * 0.075f else w * 0.06f
+            text.color = if (rewardGold) 0xFFFFD54F.toInt() else 0xFFFFC107.toInt()
             text.alpha = (255 * (1f - rewardAge / 1.6f)).toInt()
             c.drawText(rewardText, w / 2f, h * 0.16f - h * 0.03f * rewardAge, text)
             text.alpha = 255

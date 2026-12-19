@@ -15,15 +15,22 @@ class ProfileTest {
     }
 
     @Test
-    fun everyThirdBasketPaysFiveCoins() {
+    fun everyBasketPaysTwoCoinsAndEveryFifthAddsABonus() {
         val p = Profile(MapStore())
-        assertEquals(0, p.onBasket())
-        assertEquals(0, p.onBasket())
-        assertEquals(Profile.REWARD, p.onBasket())
-        assertEquals(5, p.coins)
-        assertEquals(3, p.basketsToNextReward())
-        repeat(3) { p.onBasket() }
-        assertEquals(10, p.coins)
+        repeat(4) {
+            val r = p.onBasket()
+            assertEquals(2, r.coins)
+            assertFalse(r.bonus)
+        }
+        assertEquals(8, p.coins)
+        assertEquals(1, p.basketsToNextBonus())
+        val fifth = p.onBasket()
+        assertTrue(fifth.bonus)
+        assertEquals(12, fifth.coins)
+        assertEquals(20, p.coins)
+        assertEquals(5, p.basketsToNextBonus())
+        repeat(5) { p.onBasket() }
+        assertEquals(40, p.coins)
     }
 
     @Test
@@ -31,7 +38,7 @@ class ProfileTest {
         val s = MapStore()
         val p = Profile(s)
         assertEquals(BuyResult.NOT_ENOUGH, p.buy("ice"))
-        repeat(12) { p.onBasket() } // 4 ricompense = 20 monete
+        repeat(5) { p.onBasket() } // 5 canestri = 10 + 10 di bonus = 20 monete
         assertEquals(20, p.coins)
         assertEquals(BuyResult.OK, p.buy("ice"))
         assertEquals(0, p.coins)
@@ -45,7 +52,7 @@ class ProfileTest {
         val p = Profile(MapStore())
         assertFalse(p.select("gold"))
         assertEquals("classic", p.selected)
-        repeat(60) { p.onBasket() } // 100 monete
+        repeat(20) { p.onBasket() } // 4 bonus: 20 * 2 + 40 = 80 monete
         assertEquals(BuyResult.OK, p.buy("gold"))
         assertTrue(p.select("gold"))
         assertEquals("gold", p.selected)
@@ -55,13 +62,13 @@ class ProfileTest {
     fun everythingIsSavedAndRestored() {
         val s = MapStore()
         val p = Profile(s)
-        repeat(18) { p.onBasket() } // 30 monete
+        repeat(10) { p.onBasket() } // 2 bonus: 10 * 2 + 20 = 40 monete, ne restano 10 dopo neon
         p.buy("neon")
         p.select("neon")
         p.updateBest(14)
         p.updateBest(9) // il record non scende
         val again = Profile(s)
-        assertEquals(0, again.coins)
+        assertEquals(10, again.coins)
         assertEquals(14, again.best)
         assertEquals("neon", again.selected)
         assertTrue(again.owns("neon"))
