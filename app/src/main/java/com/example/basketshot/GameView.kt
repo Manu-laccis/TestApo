@@ -28,6 +28,7 @@ class GameView(
     private var shopMessageAge = 99f
     private var rewardAge = 99f
     private var rewardText = ""
+    private val confetti = Confetti()
 
     private var dragging = false
     private var startX = 0f
@@ -154,6 +155,7 @@ class GameView(
         lastNanos = now
         model.update(if (shopOpen) 0f else dt)
         shopMessageAge += dt
+        confetti.update(dt, height.toFloat())
         rewardAge += dt
         profile.updateBest(model.best)
         while (seenBaskets < model.basketCount) {
@@ -162,6 +164,7 @@ class GameView(
             if (earned > 0) {
                 rewardText = "+$earned monete!"
                 rewardAge = 0f
+                confetti.rain(width.toFloat(), height.toFloat())
             }
         }
 
@@ -175,6 +178,7 @@ class GameView(
         drawRimAndNet(canvas)
         drawHud(canvas, w, h)
         drawPopup(canvas, w, h)
+        drawConfetti(canvas)
         if (model.state == BasketModel.State.OVER) drawGameOver(canvas, w, h)
         if (model.state != BasketModel.State.FLYING && !shopOpen) drawShopButton(canvas)
         if (shopOpen) drawShop(canvas, w, h)
@@ -253,6 +257,17 @@ class GameView(
         stroke.color = 0xFFB07A00.toInt()
         stroke.strokeWidth = r * 0.18f
         c.drawCircle(x, y, r * 0.72f, stroke)
+    }
+
+    private fun drawConfetti(c: Canvas) {
+        for (p in confetti.pieces) {
+            fill.color = p.color
+            c.save()
+            c.translate(p.x, p.y)
+            c.rotate(p.angle)
+            c.drawRect(-p.size, -p.size * 0.5f, p.size, p.size * 0.5f, fill)
+            c.restore()
+        }
     }
 
     private fun drawShopButton(c: Canvas) {
