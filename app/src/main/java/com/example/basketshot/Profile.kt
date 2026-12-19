@@ -8,6 +8,16 @@ interface Store {
     fun putString(key: String, value: String)
 }
 
+/** Il piccolo bonus di un pallone (il Classico non ne ha). */
+class Perk(
+    val text: String = "Nessun bonus",
+    val extraLives: Int = 0,          // vite in più a inizio partita
+    val hoopSpeed: Float = 1f,        // 0.75 = il tabellone mobile va al 75% della velocità
+    val aimSteps: Int = 18,           // punti della traiettoria mostrata
+    val coinsPerBasket: Int = 0,      // monete in più a ogni canestro
+    val bonusCoins: Int = 0           // monete in più nel bonus ogni 5 canestri
+)
+
 /** Un modello di pallone: solo colori, niente immagini. */
 class Skin(
     val id: String,
@@ -15,17 +25,23 @@ class Skin(
     val price: Int,
     val base: Int,
     val seam: Int,
-    val glow: Int = 0 // colore dell'alone, 0 = nessuno
+    val glow: Int = 0, // colore dell'alone, 0 = nessuno
+    val perk: Perk = Perk()
 )
 
 object Skins {
     val all: List<Skin> = listOf(
         Skin("classic", "Classico", 0, 0xFFF28C28.toInt(), 0xFF2B1B0E.toInt()),
-        Skin("ice", "Blu ghiaccio", 20, 0xFF4FC3F7.toInt(), 0xFF0D3B66.toInt()),
-        Skin("neon", "Verde neon", 30, 0xFF39FF14.toInt(), 0xFF0B3D0B.toInt(), 0x6639FF14),
-        Skin("fire", "Rosso fuoco", 45, 0xFFE23B2E.toInt(), 0xFF3A0A06.toInt()),
-        Skin("gold", "Oro", 80, 0xFFFFD54F.toInt(), 0xFF7A5200.toInt(), 0x66FFD54F),
-        Skin("night", "Notte viola", 120, 0xFF7E57C2.toInt(), 0xFF140A2E.toInt(), 0x667E57C2)
+        Skin("ice", "Blu ghiaccio", 20, 0xFF4FC3F7.toInt(), 0xFF0D3B66.toInt(),
+            perk = Perk("Tabellone -25% più lento", hoopSpeed = 0.75f)),
+        Skin("neon", "Verde neon", 30, 0xFF39FF14.toInt(), 0xFF0B3D0B.toInt(), 0x6639FF14,
+            Perk("Mira più lunga", aimSteps = 30)),
+        Skin("fire", "Rosso fuoco", 45, 0xFFE23B2E.toInt(), 0xFF3A0A06.toInt(),
+            perk = Perk("+1 moneta a canestro", coinsPerBasket = 1)),
+        Skin("gold", "Oro", 80, 0xFFFFD54F.toInt(), 0xFF7A5200.toInt(), 0x66FFD54F,
+            Perk("Bonus dei 5 canestri +5", bonusCoins = 5)),
+        Skin("night", "Notte viola", 120, 0xFF7E57C2.toInt(), 0xFF140A2E.toInt(), 0x667E57C2,
+            Perk("+1 vita a inizio partita", extraLives = 1))
     )
 
     fun byId(id: String): Skin = all.firstOrNull { it.id == id } ?: all[0]
@@ -66,11 +82,12 @@ class Profile(private val store: Store) {
     /** Da chiamare a ogni canestro: COINS_PER_BASKET monete, più BONUS ogni BONUS_EVERY canestri. */
     fun onBasket(): Reward {
         progress++
-        var earned = COINS_PER_BASKET
+        val perk = Skins.byId(selected).perk
+        var earned = COINS_PER_BASKET + perk.coinsPerBasket
         val bonus = progress >= BONUS_EVERY
         if (bonus) {
             progress = 0
-            earned += BONUS
+            earned += BONUS + perk.bonusCoins
         }
         coins += earned
         store.putInt(COINS, coins)

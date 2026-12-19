@@ -81,4 +81,28 @@ class ProfileTest {
         assertTrue(p.owns("classic"))
         assertEquals(Skins.all.size, Skins.all.map { it.id }.toSet().size)
     }
+
+    @Test
+    fun theClassicBallHasNoPerkAndEveryOtherOneHasOne() {
+        assertEquals("Nessun bonus", Skins.all[0].perk.text)
+        assertTrue(Skins.all.drop(1).all { it.perk.text != "Nessun bonus" })
+    }
+
+    @Test
+    fun fireBallAddsACoinPerBasketAndGoldBallAddsToTheBonus() {
+        val p = Profile(MapStore())
+        repeat(13) { p.onBasket() } // 26 + 20 = 46 monete
+        assertEquals(BuyResult.OK, p.buy("fire"))
+        p.select("fire")
+        assertEquals(3, p.onBasket().coins) // 2 + 1
+
+        val q = Profile(MapStore())
+        repeat(20) { q.onBasket() } // 80 monete
+        assertEquals(BuyResult.OK, q.buy("gold"))
+        q.select("gold")
+        repeat(4) { q.onBasket() }
+        val fifth = q.onBasket()
+        assertTrue(fifth.bonus)
+        assertEquals(2 + 10 + 5, fifth.coins)
+    }
 }

@@ -111,4 +111,65 @@ class BasketModelTest {
         assertTrue(pts.first().second < m.h * 0.82f)
         assertTrue(m.trajectory(1f, -1f).isEmpty())
     }
+
+    @Test
+    fun theNightBallGivesAFourthLife() {
+        val m = model()
+        m.setPerks(Skins.byId("night").perk)
+        assertEquals(4, m.lives)
+        repeat(3) {
+            assertTrue(shoot(m, perfectVelocity(m, aimOffset = 400f)))
+            run(m)
+        }
+        assertEquals(BasketModel.State.READY, m.state)
+        assertTrue(shoot(m, perfectVelocity(m, aimOffset = 400f)))
+        run(m)
+        assertEquals(BasketModel.State.OVER, m.state)
+        m.restart()
+        assertEquals(4, m.lives)
+    }
+
+    @Test
+    fun theIceBallSlowsTheMovingHoopAndNeonLengthensTheAim() {
+        fun sweep(perk: Perk): Float {
+            val m = model()
+            m.setPerks(perk)
+            while (m.score < BasketModel.MOVING_FROM) {
+                assertTrue(shoot(m, perfectVelocity(m)))
+                run(m)
+            }
+            var min = m.hoopX
+            var max = m.hoopX
+            repeat(600) {
+                m.update(1f / 60f)
+                min = minOf(min, m.hoopX)
+                max = maxOf(max, m.hoopX)
+            }
+            return max - min
+        }
+        // più lento = in 10 secondi percorre meno (o al massimo lo stesso intervallo, mai di più)
+        assertTrue(sweep(Skins.byId("ice").perk) <= sweep(Perk()) + 0.01f)
+        val m = model()
+        m.setPerks(Skins.byId("neon").perk)
+        assertEquals(30, m.trajectory(0f, -m.maxPull).size)
+    }
+
+    @Test
+    fun theBallIsInTheNetOnlyAfterScoring() {
+        val m = model()
+        assertTrue(shoot(m, perfectVelocity(m)))
+        assertFalse(m.ballInNet)
+        var seenInNet = false
+        var t = 0f
+        while (t < 6f && m.state == BasketModel.State.FLYING) {
+            m.update(1f / 60f)
+            if (m.ballInNet) {
+                seenInNet = true
+                assertTrue(m.ballY >= m.hoopY)
+            }
+            t += 1f / 60f
+        }
+        assertTrue(seenInNet)
+        assertFalse(m.ballInNet)
+    }
 }

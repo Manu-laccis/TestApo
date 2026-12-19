@@ -19,7 +19,9 @@ class GameView(
     private val profile: Profile
 ) : View(context) {
 
-    private val model = BasketModel(1080f, 2000f, profile.best)
+    private val model = BasketModel(1080f, 2000f, profile.best).also {
+        it.setPerks(Skins.byId(profile.selected).perk)
+    }
     private var lastNanos = 0L
     private var seenBaskets = 0
 
@@ -107,11 +109,13 @@ class GameView(
             if (!rowButton(i).contains(x, y)) continue
             if (profile.owns(skin.id)) {
                 profile.select(skin.id)
+                model.setPerks(skin.perk)
                 setShopMessage("${skin.name} in uso")
             } else {
                 when (profile.buy(skin.id)) {
                     BuyResult.OK -> {
                         profile.select(skin.id)
+                        model.setPerks(skin.perk)
                         setShopMessage("Comprato: ${skin.name}")
                     }
                     BuyResult.NOT_ENOUGH -> setShopMessage("Monete insufficienti")
@@ -196,8 +200,14 @@ class GameView(
         drawBackboard(canvas)
         drawShooter(canvas, w, h)
         drawAim(canvas)
-        drawBall(canvas)
-        drawRimAndNet(canvas)
+        // Prima di entrare la palla è davanti al canestro; una volta dentro passa dietro la rete.
+        if (model.ballInNet) {
+            drawBall(canvas)
+            drawRimAndNet(canvas)
+        } else {
+            drawRimAndNet(canvas)
+            drawBall(canvas)
+        }
         drawHud(canvas, w, h)
         drawPopup(canvas, w, h)
         drawConfetti(canvas)
@@ -264,7 +274,10 @@ class GameView(
     }
 
     private fun drawBall(c: Canvas) {
-        drawSkinBall(c, model.ballX, model.ballY, model.radius, Skins.byId(profile.selected))
+        // Più la palla sale verso il canestro, più è lontana: si disegna un po' più piccola.
+        val span = (model.restY - model.hoopY).coerceAtLeast(1f)
+        val far = ((model.restY - model.ballY) / span).coerceIn(0f, 1f)
+        drawSkinBall(c, model.ballX, model.ballY, model.radius * (1f - 0.22f * far), Skins.byId(profile.selected))
     }
 
     private fun drawSkinBall(c: Canvas, x: Float, y: Float, r: Float, skin: Skin) {
@@ -344,7 +357,10 @@ class GameView(
             text.textAlign = Paint.Align.LEFT
             text.textSize = w * 0.045f
             text.color = Color.WHITE
-            c.drawText(skin.name, row.left + row.height() * 1.15f, row.centerY() + w * 0.016f, text)
+            c.drawText(skin.name, row.left + row.height() * 1.15f, row.centerY() - w * 0.004f, text)
+            text.textSize = w * 0.028f
+            text.color = 0xFFFFD27A.toInt()
+            c.drawText(skin.perk.text, row.left + row.height() * 1.15f, row.centerY() + w * 0.04f, text)
 
             val btn = rowButton(i)
             val owned = profile.owns(skin.id)

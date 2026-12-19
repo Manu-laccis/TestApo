@@ -32,6 +32,12 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
     var basketCount = 0
         private set
 
+    // Bonus del pallone scelto
+    private var startLives = START_LIVES
+    private var hoopSpeedFactor = 1f
+    var aimSteps = 18
+        private set
+
     // Palla
     var ballX = 0f
         private set
@@ -60,6 +66,12 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
     private var maxSpeed = 0f
     private var startX = 0f
     private var startY = 0f
+
+    /** L'altezza da cui parte la palla (serve a disegnarla più piccola man mano che si allontana). */
+    val restY: Float get() = startY
+
+    /** True mentre la palla è già entrata nel canestro: va disegnata dietro la rete. */
+    val ballInNet: Boolean get() = state == State.FLYING && scoredThisShot
 
     // Stato del tiro
     private var scoredThisShot = false
@@ -106,9 +118,18 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
         vy = 0f
     }
 
+    /** Applica il bonus del pallone. La vita in più vale subito solo se la partita non è ancora iniziata. */
+    fun setPerks(perk: Perk) {
+        val fresh = state == State.READY && score == 0 && lives == startLives
+        startLives = START_LIVES + perk.extraLives
+        hoopSpeedFactor = perk.hoopSpeed
+        aimSteps = perk.aimSteps
+        if (fresh) lives = startLives
+    }
+
     fun restart() {
         score = 0
-        lives = START_LIVES
+        lives = startLives
         state = State.READY
         popup = ""
         popupAge = 99f
@@ -140,7 +161,7 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
     }
 
     /** I punti della traiettoria prevista (senza rimbalzi), per i puntini della mira. */
-    fun trajectory(pullX: Float, pullY: Float, steps: Int = 18): List<Pair<Float, Float>> {
+    fun trajectory(pullX: Float, pullY: Float, steps: Int = aimSteps): List<Pair<Float, Float>> {
         val v = velocityFor(pullX, pullY) ?: return emptyList()
         val out = ArrayList<Pair<Float, Float>>(steps)
         for (i in 1..steps) {
@@ -170,7 +191,7 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
         }
         val extra = score - MOVING_FROM
         val amplitude = min(w * 0.30f, w * (0.08f + 0.02f * extra))
-        val speed = min(2.2f, 0.9f + 0.08f * extra)
+        val speed = min(2.2f, 0.9f + 0.08f * extra) * hoopSpeedFactor
         hoopX = w / 2f + amplitude * sin(clock * speed * 2f * PI.toFloat() / 3f)
     }
 
