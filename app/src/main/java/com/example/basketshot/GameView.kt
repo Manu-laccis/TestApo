@@ -1,6 +1,7 @@
 package com.example.basketshot
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -30,6 +31,10 @@ class GameView(
     private var rewardText = ""
     private var rewardGold = false
     private val confetti = Confetti()
+    private val shooter = ShooterArt()
+    private var court: Bitmap? = null
+    private var prevState = BasketModel.State.READY
+    private var jumpAge = 1f
 
     private var dragging = false
     private var startX = 0f
@@ -50,6 +55,12 @@ class GameView(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0) {
             model.resize(w.toFloat(), h.toFloat())
+            court?.recycle()
+            court = try {
+                CourtArt.render(w, h)
+            } catch (_: OutOfMemoryError) {
+                null
+            }
             bg.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(0xFF0B1F44.toInt(), 0xFF17356B.toInt(), 0xFF2A1B3D.toInt()),
@@ -176,9 +187,14 @@ class GameView(
 
         val w = width.toFloat()
         val h = height.toFloat()
-        canvas.drawRect(0f, 0f, w, h, bg)
+        val art = court
+        if (art != null) canvas.drawBitmap(art, 0f, 0f, null) else canvas.drawRect(0f, 0f, w, h, bg)
+        if (prevState == BasketModel.State.READY && model.state == BasketModel.State.FLYING) jumpAge = 0f
+        prevState = model.state
+        jumpAge += dt / 0.4f
 
         drawBackboard(canvas)
+        drawShooter(canvas, w, h)
         drawAim(canvas)
         drawBall(canvas)
         drawRimAndNet(canvas)
@@ -235,6 +251,16 @@ class GameView(
         c.drawLine(left, y, right, y, stroke)
         c.drawCircle(left, y, model.rimRadius * 1.3f, fill)
         c.drawCircle(right, y, model.rimRadius * 1.3f, fill)
+    }
+
+    private fun drawShooter(c: Canvas, w: Float, h: Float) {
+        val aiming = dragging && model.state == BasketModel.State.READY
+        val pullX = if (aiming) startX - curX else 0f
+        val pullY = if (aiming) startY - curY else 0f
+        val lean = (pullX / model.maxPull).coerceIn(-1f, 1f)
+        val crouch = (kotlin.math.hypot(pullX, pullY) / model.maxPull).coerceIn(0f, 1f)
+        val jump = if (jumpAge in 0f..1f) jumpAge else 0f
+        shooter.draw(c, w, h, w / 2f, w / 2f, h * 0.82f, model.radius, lean, crouch, jump)
     }
 
     private fun drawBall(c: Canvas) {
@@ -405,7 +431,7 @@ class GameView(
             text.textAlign = Paint.Align.CENTER
             text.textSize = w * 0.04f
             text.color = 0xCCFFFFFF.toInt()
-            c.drawText("Trascina all'indietro e rilascia per tirare", w / 2f, h * 0.93f, text)
+            c.drawText("Trascina all'indietro e rilascia per tirare", w / 2f, h * 0.70f, text)
         }
     }
 
