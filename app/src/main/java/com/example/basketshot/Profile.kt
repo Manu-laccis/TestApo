@@ -1,0 +1,109 @@
+package com.example.basketshot
+
+/** Dove si salvano i dati: sul telefono sono le SharedPreferences, nei test una mappa. */
+interface Store {
+    fun getInt(key: String, default: Int): Int
+    fun putInt(key: String, value: Int)
+    fun getString(key: String, default: String): String
+    fun putString(key: String, value: String)
+}
+
+/** Un modello di pallone: solo colori, niente immagini. */
+class Skin(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val base: Int,
+    val seam: Int,
+    val glow: Int = 0 // colore dell'alone, 0 = nessuno
+)
+
+object Skins {
+    val all: List<Skin> = listOf(
+        Skin("classic", "Classico", 0, 0xFFF28C28.toInt(), 0xFF2B1B0E.toInt()),
+        Skin("ice", "Blu ghiaccio", 20, 0xFF4FC3F7.toInt(), 0xFF0D3B66.toInt()),
+        Skin("neon", "Verde neon", 30, 0xFF39FF14.toInt(), 0xFF0B3D0B.toInt(), 0x6639FF14),
+        Skin("fire", "Rosso fuoco", 45, 0xFFE23B2E.toInt(), 0xFF3A0A06.toInt()),
+        Skin("gold", "Oro", 80, 0xFFFFD54F.toInt(), 0xFF7A5200.toInt(), 0x66FFD54F),
+        Skin("night", "Notte viola", 120, 0xFF7E57C2.toInt(), 0xFF140A2E.toInt(), 0x667E57C2)
+    )
+
+    fun byId(id: String): Skin = all.firstOrNull { it.id == id } ?: all[0]
+}
+
+enum class BuyResult { OK, NOT_ENOUGH, ALREADY_OWNED, UNKNOWN }
+
+/** Record, monete e palloni posseduti del giocatore. Ogni modifica viene salvata subito. */
+class Profile(private val store: Store) {
+
+    var best: Int = store.getInt(BEST, 0)
+        private set
+    var coins: Int = store.getInt(COINS, 0)
+        private set
+    var selected: String = Skins.all[0].id
+        private set
+    private var progress: Int = store.getInt(PROGRESS, 0)
+    private val owned = mutableSetOf(Skins.all[0].id)
+
+    init {
+        store.getString(OWNED, "").split(',')
+            .filter { id -> Skins.all.any { it.id == id } }
+            .forEach { owned.add(it) }
+        val saved = store.getString(SELECTED, Skins.all[0].id)
+        if (saved in owned) selected = saved
+    }
+
+    fun updateBest(value: Int) {
+        if (value > best) {
+            best = value
+            store.putInt(BEST, best)
+        }
+    }
+
+    /** Da chiamare a ogni canestro: ogni COINS_EVERY canestri danno REWARD monete. Restituisce le monete appena guadagnate. */
+    fun onBasket(): Int {
+        progress++
+        var earned = 0
+        if (progress >= COINS_EVERY) {
+            progress = 0
+            earned = REWARD
+            coins += earned
+            store.putInt(COINS, coins)
+        }
+        store.putInt(PROGRESS, progress)
+        return earned
+    }
+
+    /** Quanti canestri mancano alla prossima ricompensa. */
+    fun basketsToNextReward(): Int = COINS_EVERY - progress
+
+    fun owns(id: String): Boolean = id in owned
+
+    fun buy(id: String): BuyResult {
+        val skin = Skins.all.firstOrNull { it.id == id } ?: return BuyResult.UNKNOWN
+        if (skin.id in owned) return BuyResult.ALREADY_OWNED
+        if (coins < skin.price) return BuyResult.NOT_ENOUGH
+        coins -= skin.price
+        owned.add(skin.id)
+        store.putInt(COINS, coins)
+        store.putString(OWNED, owned.joinToString(","))
+        return BuyResult.OK
+    }
+
+    fun select(id: String): Boolean {
+        if (id !in owned) return false
+        selected = id
+        store.putString(SELECTED, id)
+        return true
+    }
+
+    companion object {
+        const val COINS_EVERY = 3
+        const val REWARD = 5
+        private const val BEST = "best"
+        private const val COINS = "coins"
+        private const val OWNED = "owned"
+        private const val SELECTED = "selected"
+        private const val PROGRESS = "progress"
+    }
+}

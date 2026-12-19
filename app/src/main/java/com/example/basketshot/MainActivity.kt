@@ -12,9 +12,13 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("basket", MODE_PRIVATE)
-        val view = GameView(this, prefs.getInt("best", 0)) { best ->
-            prefs.edit().putInt("best", best).apply()
+        val store = object : Store {
+            override fun getInt(key: String, default: Int) = prefs.getInt(key, default)
+            override fun putInt(key: String, value: Int) = prefs.edit().putInt(key, value).apply()
+            override fun getString(key: String, default: String) = prefs.getString(key, default) ?: default
+            override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
         }
+        val view = GameView(this, Profile(store))
         setContentView(view)
         hideSystemBars()
     }

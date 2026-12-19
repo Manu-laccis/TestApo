@@ -15,13 +15,19 @@ import kotlin.math.min
 /** Disegna la partita e trasforma il tocco in tiro. La logica sta in [BasketModel]. */
 class GameView(
     context: Context,
-    best: Int,
-    private val onBest: (Int) -> Unit
+    private val profile: Profile
 ) : View(context) {
 
-    private val model = BasketModel(1080f, 2000f, best)
-    private var savedBest = best
+    private val model = BasketModel(1080f, 2000f, profile.best)
     private var lastNanos = 0L
+    private var seenBaskets = 0
+
+    // Negozio dei palloni
+    private var shopOpen = false
+    private var shopMessage = ""
+    private var shopMessageAge = 99f
+    private var rewardAge = 99f
+    private var rewardText = ""
 
     private var dragging = false
     private var startX = 0f
@@ -51,10 +57,75 @@ class GameView(
         }
     }
 
+    // ---------------------------------------------------------------- posizioni
+
+    /** Il tasto del negozio: a destra, in basso ma non troppo. */
+    private fun shopButton(): RectF {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        return RectF(w * 0.70f, h * 0.775f, w * 0.96f, h * 0.835f)
+    }
+
+    private fun shopPanel(): RectF =
+        RectF(width * 0.06f, height * 0.09f, width * 0.94f, height * 0.88f)
+
+    private fun rowRect(i: Int): RectF {
+        val p = shopPanel()
+        val top = p.top + height * 0.12f + i * height * 0.092f
+        return RectF(p.left + width * 0.03f, top, p.right - width * 0.03f, top + height * 0.082f)
+    }
+
+    private fun rowButton(i: Int): RectF {
+        val r = rowRect(i)
+        return RectF(r.right - width * 0.30f, r.top + height * 0.012f, r.right - width * 0.02f, r.bottom - height * 0.012f)
+    }
+
+    private fun closeButton(): RectF {
+        val p = shopPanel()
+        return RectF(width * 0.30f, p.bottom - height * 0.075f, width * 0.70f, p.bottom - height * 0.02f)
+    }
+
+    private fun shopTouch(x: Float, y: Float) {
+        if (closeButton().contains(x, y) || !shopPanel().contains(x, y)) {
+            shopOpen = false
+            return
+        }
+        for ((i, skin) in Skins.all.withIndex()) {
+            if (!rowButton(i).contains(x, y)) continue
+            if (profile.owns(skin.id)) {
+                profile.select(skin.id)
+                setShopMessage("${skin.name} in uso")
+            } else {
+                when (profile.buy(skin.id)) {
+                    BuyResult.OK -> {
+                        profile.select(skin.id)
+                        setShopMessage("Comprato: ${skin.name}")
+                    }
+                    BuyResult.NOT_ENOUGH -> setShopMessage("Monete insufficienti")
+                    else -> {}
+                }
+            }
+            return
+        }
+    }
+
+    private fun setShopMessage(msg: String) {
+        shopMessage = msg
+        shopMessageAge = 0f
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (shopOpen) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) shopTouch(e.x, e.y)
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (model.state == BasketModel.State.OVER) {
+                if (model.state != BasketModel.State.FLYING && shopButton().contains(e.x, e.y)) {
+                    dragging = false
+                    shopOpen = true
+                    shopMessage = ""
+                } else if (model.state == BasketModel.State.OVER) {
                     if (model.overAge > 0.6f) model.restart()
                 } else if (model.state == BasketModel.State.READY) {
                     dragging = true
@@ -81,10 +152,17 @@ class GameView(
         val now = System.nanoTime()
         val dt = if (lastNanos == 0L) 0f else (now - lastNanos) / 1_000_000_000f
         lastNanos = now
-        model.update(dt)
-        if (model.best > savedBest) {
-            savedBest = model.best
-            onBest(savedBest)
+        model.update(if (shopOpen) 0f else dt)
+        shopMessageAge += dt
+        rewardAge += dt
+        profile.updateBest(model.best)
+        while (seenBaskets < model.basketCount) {
+            seenBaskets++
+            val earned = profile.onBasket()
+            if (earned > 0) {
+                rewardText = "+$earned monete!"
+                rewardAge = 0f
+            }
         }
 
         val w = width.toFloat()
@@ -98,6 +176,8 @@ class GameView(
         drawHud(canvas, w, h)
         drawPopup(canvas, w, h)
         if (model.state == BasketModel.State.OVER) drawGameOver(canvas, w, h)
+        if (model.state != BasketModel.State.FLYING && !shopOpen) drawShopButton(canvas)
+        if (shopOpen) drawShop(canvas, w, h)
 
         postInvalidateOnAnimation()
     }
@@ -148,18 +228,112 @@ class GameView(
     }
 
     private fun drawBall(c: Canvas) {
-        val x = model.ballX
-        val y = model.ballY
-        val r = model.radius
-        fill.color = 0xFFF28C28.toInt()
+        drawSkinBall(c, model.ballX, model.ballY, model.radius, Skins.byId(profile.selected))
+    }
+
+    private fun drawSkinBall(c: Canvas, x: Float, y: Float, r: Float, skin: Skin) {
+        if (skin.glow != 0) {
+            fill.color = skin.glow
+            c.drawCircle(x, y, r * 1.35f, fill)
+        }
+        fill.color = skin.base
         c.drawCircle(x, y, r, fill)
-        stroke.color = 0xFF2B1B0E.toInt()
+        stroke.color = skin.seam
         stroke.strokeWidth = r * 0.08f
         c.drawCircle(x, y, r, stroke)
         c.drawLine(x - r, y, x + r, y, stroke)
         c.drawLine(x, y - r, x, y + r, stroke)
         c.drawArc(x - r * 1.6f, y - r, x - r * 0.4f, y + r, -60f, 120f, false, stroke)
         c.drawArc(x + r * 0.4f, y - r, x + r * 1.6f, y + r, 120f, 120f, false, stroke)
+    }
+
+    private fun drawCoin(c: Canvas, x: Float, y: Float, r: Float) {
+        fill.color = 0xFFFFC107.toInt()
+        c.drawCircle(x, y, r, fill)
+        stroke.color = 0xFFB07A00.toInt()
+        stroke.strokeWidth = r * 0.18f
+        c.drawCircle(x, y, r * 0.72f, stroke)
+    }
+
+    private fun drawShopButton(c: Canvas) {
+        val b = shopButton()
+        fill.color = 0xCC000000.toInt()
+        c.drawRoundRect(b, b.height() / 2f, b.height() / 2f, fill)
+        stroke.color = 0xFFFFC107.toInt()
+        stroke.strokeWidth = width * 0.006f
+        c.drawRoundRect(b, b.height() / 2f, b.height() / 2f, stroke)
+        drawCoin(c, b.left + b.height() * 0.5f, b.centerY(), b.height() * 0.26f)
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = width * 0.045f
+        text.color = Color.WHITE
+        c.drawText("SKIN", b.left + b.height() * 0.95f, b.centerY() + text.textSize * 0.35f, text)
+    }
+
+    private fun drawShop(c: Canvas, w: Float, h: Float) {
+        fill.color = 0xCC000000.toInt()
+        c.drawRect(0f, 0f, w, h, fill)
+        val p = shopPanel()
+        fill.color = 0xFF10204A.toInt()
+        c.drawRoundRect(p, w * 0.04f, w * 0.04f, fill)
+
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = w * 0.07f
+        text.color = Color.WHITE
+        c.drawText("PALLONI", w / 2f, p.top + h * 0.05f, text)
+        drawCoin(c, w * 0.40f, p.top + h * 0.088f, w * 0.03f)
+        text.textAlign = Paint.Align.LEFT
+        text.textSize = w * 0.05f
+        text.color = 0xFFFFD27A.toInt()
+        c.drawText("${profile.coins}", w * 0.45f, p.top + h * 0.088f + w * 0.018f, text)
+        text.textSize = w * 0.032f
+        text.color = 0xAAFFFFFF.toInt()
+        c.drawText("  ogni ${Profile.COINS_EVERY} canestri +${Profile.REWARD}", w * 0.56f, p.top + h * 0.088f + w * 0.012f, text)
+
+        for ((i, skin) in Skins.all.withIndex()) {
+            val row = rowRect(i)
+            fill.color = if (skin.id == profile.selected) 0xFF1F3A7A.toInt() else 0xFF182C5E.toInt()
+            c.drawRoundRect(row, w * 0.025f, w * 0.025f, fill)
+            drawSkinBall(c, row.left + row.height() * 0.6f, row.centerY(), row.height() * 0.3f, skin)
+            text.textAlign = Paint.Align.LEFT
+            text.textSize = w * 0.045f
+            text.color = Color.WHITE
+            c.drawText(skin.name, row.left + row.height() * 1.15f, row.centerY() + w * 0.016f, text)
+
+            val btn = rowButton(i)
+            val owned = profile.owns(skin.id)
+            val inUse = skin.id == profile.selected
+            fill.color = when {
+                inUse -> 0xFF2E7D32.toInt()
+                owned -> 0xFF1565C0.toInt()
+                profile.coins >= skin.price -> 0xFFF28C28.toInt()
+                else -> 0xFF4A4A5A.toInt()
+            }
+            c.drawRoundRect(btn, btn.height() / 2f, btn.height() / 2f, fill)
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = w * 0.04f
+            text.color = Color.WHITE
+            val label = when {
+                inUse -> "IN USO"
+                owned -> "USA"
+                else -> "${skin.price}"
+            }
+            c.drawText(label, btn.centerX() + if (!owned) w * 0.02f else 0f, btn.centerY() + w * 0.014f, text)
+            if (!owned) drawCoin(c, btn.centerX() - text.measureText(label) / 2f - w * 0.005f, btn.centerY(), w * 0.022f)
+        }
+
+        if (shopMessageAge < 1.6f && shopMessage.isNotEmpty()) {
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = w * 0.042f
+            text.color = 0xFFFFD27A.toInt()
+            c.drawText(shopMessage, w / 2f, closeButton().top - h * 0.015f, text)
+        }
+        val cb = closeButton()
+        fill.color = 0xFFE23B2E.toInt()
+        c.drawRoundRect(cb, cb.height() / 2f, cb.height() / 2f, fill)
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = w * 0.045f
+        text.color = Color.WHITE
+        c.drawText("CHIUDI", cb.centerX(), cb.centerY() + w * 0.016f, text)
     }
 
     /** Puntini della traiettoria prevista e linea elastica mentre si trascina. */
@@ -187,6 +361,19 @@ class GameView(
         text.textSize = w * 0.045f
         text.color = 0xFFFFD27A.toInt()
         c.drawText("RECORD ${model.best}", w - pad, h * 0.06f, text)
+        drawCoin(c, w - pad - w * 0.025f, h * 0.06f + w * 0.05f, w * 0.025f)
+        text.textAlign = Paint.Align.RIGHT
+        text.textSize = w * 0.05f
+        text.color = 0xFFFFD27A.toInt()
+        c.drawText("${profile.coins}", w - pad - w * 0.065f, h * 0.06f + w * 0.068f, text)
+        if (rewardAge < 1.6f) {
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = w * 0.06f
+            text.color = 0xFFFFC107.toInt()
+            text.alpha = (255 * (1f - rewardAge / 1.6f)).toInt()
+            c.drawText(rewardText, w / 2f, h * 0.16f - h * 0.03f * rewardAge, text)
+            text.alpha = 255
+        }
         text.textAlign = Paint.Align.LEFT
         text.textSize = w * 0.06f
         text.color = 0xFFE23B2E.toInt()

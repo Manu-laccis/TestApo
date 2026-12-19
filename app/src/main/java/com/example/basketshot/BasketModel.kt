@@ -28,6 +28,10 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
     var lives = START_LIVES
         private set
 
+    /** Canestri fatti da quando l'app è aperta: non si azzera con una nuova partita. */
+    var basketCount = 0
+        private set
+
     // Palla
     var ballX = 0f
         private set
@@ -189,6 +193,7 @@ class BasketModel(w: Float, h: Float, var best: Int = 0) {
                 afterScoreTime = 0f
                 val points = if (rimTouched) 1 else 2
                 score += points
+                basketCount++
                 if (score > best) best = score
                 showPopup(if (rimTouched) "CANESTRO!" else "SWISH! +2")
             }
