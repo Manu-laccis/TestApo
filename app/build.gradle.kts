@@ -18,6 +18,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Firma di debug: serve solo per poter installare l'APK a mano sul telefono.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
