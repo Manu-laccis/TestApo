@@ -172,6 +172,23 @@ class ProfileTest {
     }
 
     @Test
+    fun player2HatAndToneAreIndependentAndPersist() {
+        val store = MapStore()
+        val p = Profile(store)
+        assertFalse(p.selectHat2("cap"))
+        p.addCoins(30)
+        p.buyHat("cap")
+        assertTrue(p.selectHat2("cap"))
+        assertTrue(p.selectTone2("fair"))
+        assertFalse(p.selectTone2("viola"))
+        assertEquals("none", p.selectedHat)
+        val again = Profile(store)
+        assertEquals("cap", again.selectedHat2)
+        assertEquals("fair", again.selectedTone2)
+        assertEquals(listOf("none", "cap"), again.ownedHatIds())
+    }
+
+    @Test
     fun hatIdsAreUniqueAndTheFirstIsFree() {
         assertEquals(0, Hats.all[0].price)
         assertEquals(HatKind.NONE, Hats.all[0].kind)
