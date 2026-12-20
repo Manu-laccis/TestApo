@@ -47,6 +47,30 @@ object Skins {
     fun byId(id: String): Skin = all.firstOrNull { it.id == id } ?: all[0]
 }
 
+/** Il vestito del giocatore. */
+class Outfit(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val jersey: Int,
+    val shorts: Int,
+    val hair: Int,
+    val number: Int = 0xFFFFFFFF.toInt(),
+    val note: String
+)
+
+object Outfits {
+    val all: List<Outfit> = listOf(
+        Outfit("red", "Rosso classico", 0, 0xFFE23B2E.toInt(), 0xFF17356B.toInt(), 0xFF2B1B0E.toInt(), note = "Maglia rossa, calzoncini blu"),
+        Outfit("blue", "Blu squadra", 50, 0xFF1E6FD9.toInt(), 0xFFFFFFFF.toInt(), 0xFF2B1B0E.toInt(), note = "Maglia blu, calzoncini bianchi"),
+        Outfit("green", "Verde prato", 70, 0xFF2E9B4A.toInt(), 0xFF0B3D0B.toInt(), 0xFF6B3F1D.toInt(), note = "Maglia verde, capelli castani"),
+        Outfit("royal", "Viola e oro", 100, 0xFF7E57C2.toInt(), 0xFFFFC107.toInt(), 0xFF1B1B1B.toInt(), 0xFFFFD54F.toInt(), "Maglia viola, calzoncini oro"),
+        Outfit("black", "Nero totale", 140, 0xFF1E1E24.toInt(), 0xFF3A3A44.toInt(), 0xFFD9B26F.toInt(), 0xFFFFC107.toInt(), "Tutto nero, capelli biondi")
+    )
+
+    fun byId(id: String): Outfit = all.firstOrNull { it.id == id } ?: all[0]
+}
+
 enum class BuyResult { OK, NOT_ENOUGH, ALREADY_OWNED, UNKNOWN }
 
 /** Monete di un canestro; bonus = true quando scatta il premio ogni 5 canestri. */
@@ -63,6 +87,9 @@ class Profile(private val store: Store) {
         private set
     private var progress: Int = store.getInt(PROGRESS, 0) % BONUS_EVERY
     private val owned = mutableSetOf(Skins.all[0].id)
+    private val ownedOutfits = mutableSetOf(Outfits.all[0].id)
+    var selectedOutfit: String = Outfits.all[0].id
+        private set
 
     init {
         store.getString(OWNED, "").split(',')
@@ -70,6 +97,11 @@ class Profile(private val store: Store) {
             .forEach { owned.add(it) }
         val saved = store.getString(SELECTED, Skins.all[0].id)
         if (saved in owned) selected = saved
+        store.getString(OWNED_OUTFITS, "").split(',')
+            .filter { id -> Outfits.all.any { it.id == id } }
+            .forEach { ownedOutfits.add(it) }
+        val savedOutfit = store.getString(OUTFIT, Outfits.all[0].id)
+        if (savedOutfit in ownedOutfits) selectedOutfit = savedOutfit
     }
 
     fun updateBest(value: Int) {
@@ -111,6 +143,26 @@ class Profile(private val store: Store) {
         return BuyResult.OK
     }
 
+    fun ownsOutfit(id: String): Boolean = id in ownedOutfits
+
+    fun buyOutfit(id: String): BuyResult {
+        val o = Outfits.all.firstOrNull { it.id == id } ?: return BuyResult.UNKNOWN
+        if (o.id in ownedOutfits) return BuyResult.ALREADY_OWNED
+        if (coins < o.price) return BuyResult.NOT_ENOUGH
+        coins -= o.price
+        ownedOutfits.add(o.id)
+        store.putInt(COINS, coins)
+        store.putString(OWNED_OUTFITS, ownedOutfits.joinToString(","))
+        return BuyResult.OK
+    }
+
+    fun selectOutfit(id: String): Boolean {
+        if (id !in ownedOutfits) return false
+        selectedOutfit = id
+        store.putString(OUTFIT, id)
+        return true
+    }
+
     fun select(id: String): Boolean {
         if (id !in owned) return false
         selected = id
@@ -126,6 +178,8 @@ class Profile(private val store: Store) {
         private const val COINS = "coins"
         private const val OWNED = "owned"
         private const val SELECTED = "selected"
+        private const val OWNED_OUTFITS = "owned_outfits"
+        private const val OUTFIT = "outfit"
         private const val PROGRESS = "progress"
     }
 }

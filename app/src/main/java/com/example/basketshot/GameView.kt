@@ -27,6 +27,7 @@ class GameView(
 
     // Negozio dei palloni
     private var shopOpen = false
+    private var shopTab = 0 // 0 = palloni, 1 = giocatore
     private var shopMessage = ""
     private var shopMessageAge = 99f
     private var rewardAge = 99f
@@ -100,9 +101,42 @@ class GameView(
         return RectF(width * 0.30f, p.bottom - height * 0.075f, width * 0.70f, p.bottom - height * 0.02f)
     }
 
+    private fun tabRect(i: Int): RectF {
+        val p = shopPanel()
+        val left = p.left + width * 0.04f + i * width * 0.43f
+        return RectF(left, p.top + height * 0.012f, left + width * 0.39f, p.top + height * 0.072f)
+    }
+
     private fun shopTouch(x: Float, y: Float) {
         if (closeButton().contains(x, y) || !shopPanel().contains(x, y)) {
             shopOpen = false
+            return
+        }
+        for (t in 0..1) {
+            if (tabRect(t).contains(x, y)) {
+                shopTab = t
+                shopMessage = ""
+                return
+            }
+        }
+        if (shopTab == 1) {
+            for ((i, o) in Outfits.all.withIndex()) {
+                if (!rowButton(i).contains(x, y)) continue
+                if (profile.ownsOutfit(o.id)) {
+                    profile.selectOutfit(o.id)
+                    setShopMessage("${o.name} in uso")
+                } else {
+                    when (profile.buyOutfit(o.id)) {
+                        BuyResult.OK -> {
+                            profile.selectOutfit(o.id)
+                            setShopMessage("Comprato: ${o.name}")
+                        }
+                        BuyResult.NOT_ENOUGH -> setShopMessage("Monete insufficienti")
+                        else -> {}
+                    }
+                }
+                return
+            }
             return
         }
         for ((i, skin) in Skins.all.withIndex()) {
@@ -267,10 +301,11 @@ class GameView(
         val aiming = dragging && model.state == BasketModel.State.READY
         val pullX = if (aiming) startX - curX else 0f
         val pullY = if (aiming) startY - curY else 0f
-        val lean = (pullX / model.maxPull).coerceIn(-1f, 1f)
+        // Il giocatore si inclina verso il dito (la palla parte dalla parte opposta, come con una fionda).
+        val lean = (-pullX / model.maxPull).coerceIn(-1f, 1f)
         val crouch = (kotlin.math.hypot(pullX, pullY) / model.maxPull).coerceIn(0f, 1f)
         val jump = if (jumpAge in 0f..1f) jumpAge else 0f
-        shooter.draw(c, w, h, w / 2f, w / 2f, h * 0.82f, model.radius, lean, crouch, jump)
+        shooter.draw(c, w, h, w / 2f, w / 2f, h * 0.82f, model.radius, lean, crouch, jump, Outfits.byId(profile.selectedOutfit))
     }
 
     private fun drawBall(c: Canvas) {
@@ -294,6 +329,19 @@ class GameView(
         c.drawLine(x, y - r, x, y + r, stroke)
         c.drawArc(x - r * 1.6f, y - r, x - r * 0.4f, y + r, -60f, 120f, false, stroke)
         c.drawArc(x + r * 0.4f, y - r, x + r * 1.6f, y + r, 120f, 120f, false, stroke)
+    }
+
+    /** Una piccola figura dal vestito scelto, per l'anteprima nel negozio. */
+    private fun drawOutfitIcon(c: Canvas, x: Float, y: Float, s: Float, o: Outfit) {
+        fill.color = o.hair
+        c.drawCircle(x, y - s * 1.05f, s * 0.42f, fill)
+        fill.color = o.jersey
+        c.drawRoundRect(x - s * 0.8f, y - s * 0.6f, x + s * 0.8f, y + s * 0.35f, s * 0.2f, s * 0.2f, fill)
+        fill.color = o.shorts
+        c.drawRect(x - s * 0.7f, y + s * 0.35f, x + s * 0.7f, y + s * 0.95f, fill)
+        fill.color = 0xFFE0A87A.toInt()
+        c.drawRect(x - s * 0.55f, y + s * 0.95f, x - s * 0.1f, y + s * 1.35f, fill)
+        c.drawRect(x + s * 0.1f, y + s * 0.95f, x + s * 0.55f, y + s * 1.35f, fill)
     }
 
     private fun drawCoin(c: Canvas, x: Float, y: Float, r: Float) {
@@ -336,10 +384,15 @@ class GameView(
         fill.color = 0xFF10204A.toInt()
         c.drawRoundRect(p, w * 0.04f, w * 0.04f, fill)
 
-        text.textAlign = Paint.Align.CENTER
-        text.textSize = w * 0.07f
-        text.color = Color.WHITE
-        c.drawText("PALLONI", w / 2f, p.top + h * 0.05f, text)
+        for ((t, label) in listOf("PALLONI", "GIOCATORE").withIndex()) {
+            val r = tabRect(t)
+            fill.color = if (shopTab == t) 0xFFF28C28.toInt() else 0xFF1F3A7A.toInt()
+            c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fill)
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = w * 0.04f
+            text.color = Color.WHITE
+            c.drawText(label, r.centerX(), r.centerY() + w * 0.014f, text)
+        }
         drawCoin(c, w * 0.40f, p.top + h * 0.088f, w * 0.03f)
         text.textAlign = Paint.Align.LEFT
         text.textSize = w * 0.05f
@@ -349,26 +402,43 @@ class GameView(
         text.color = 0xAAFFFFFF.toInt()
         c.drawText("  canestro +${Profile.COINS_PER_BASKET} · ogni ${Profile.BONUS_EVERY} +${Profile.BONUS}", w * 0.56f, p.top + h * 0.088f + w * 0.012f, text)
 
-        for ((i, skin) in Skins.all.withIndex()) {
+        val count = if (shopTab == 0) Skins.all.size else Outfits.all.size
+        for (i in 0 until count) {
             val row = rowRect(i)
-            fill.color = if (skin.id == profile.selected) 0xFF1F3A7A.toInt() else 0xFF182C5E.toInt()
+            val name: String
+            val note: String
+            val price: Int
+            val owned: Boolean
+            val inUse: Boolean
+            if (shopTab == 0) {
+                val skin = Skins.all[i]
+                name = skin.name; note = skin.perk.text; price = skin.price
+                owned = profile.owns(skin.id); inUse = skin.id == profile.selected
+            } else {
+                val o = Outfits.all[i]
+                name = o.name; note = o.note; price = o.price
+                owned = profile.ownsOutfit(o.id); inUse = o.id == profile.selectedOutfit
+            }
+            fill.color = if (inUse) 0xFF1F3A7A.toInt() else 0xFF182C5E.toInt()
             c.drawRoundRect(row, w * 0.025f, w * 0.025f, fill)
-            drawSkinBall(c, row.left + row.height() * 0.6f, row.centerY(), row.height() * 0.3f, skin)
+            if (shopTab == 0) {
+                drawSkinBall(c, row.left + row.height() * 0.6f, row.centerY(), row.height() * 0.3f, Skins.all[i])
+            } else {
+                drawOutfitIcon(c, row.left + row.height() * 0.6f, row.centerY(), row.height() * 0.34f, Outfits.all[i])
+            }
             text.textAlign = Paint.Align.LEFT
             text.textSize = w * 0.045f
             text.color = Color.WHITE
-            c.drawText(skin.name, row.left + row.height() * 1.15f, row.centerY() - w * 0.004f, text)
+            c.drawText(name, row.left + row.height() * 1.15f, row.centerY() - w * 0.004f, text)
             text.textSize = w * 0.028f
             text.color = 0xFFFFD27A.toInt()
-            c.drawText(skin.perk.text, row.left + row.height() * 1.15f, row.centerY() + w * 0.04f, text)
+            c.drawText(note, row.left + row.height() * 1.15f, row.centerY() + w * 0.04f, text)
 
             val btn = rowButton(i)
-            val owned = profile.owns(skin.id)
-            val inUse = skin.id == profile.selected
             fill.color = when {
                 inUse -> 0xFF2E7D32.toInt()
                 owned -> 0xFF1565C0.toInt()
-                profile.coins >= skin.price -> 0xFFF28C28.toInt()
+                profile.coins >= price -> 0xFFF28C28.toInt()
                 else -> 0xFF4A4A5A.toInt()
             }
             c.drawRoundRect(btn, btn.height() / 2f, btn.height() / 2f, fill)
@@ -378,7 +448,7 @@ class GameView(
             val label = when {
                 inUse -> "IN USO"
                 owned -> "USA"
-                else -> "${skin.price}"
+                else -> "$price"
             }
             c.drawText(label, btn.centerX() + if (!owned) w * 0.02f else 0f, btn.centerY() + w * 0.014f, text)
             if (!owned) drawCoin(c, btn.centerX() - text.measureText(label) / 2f - w * 0.005f, btn.centerY(), w * 0.022f)

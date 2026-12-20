@@ -105,4 +105,30 @@ class ProfileTest {
         assertTrue(fifth.bonus)
         assertEquals(2 + 10 + 5, fifth.coins)
     }
+
+    @Test
+    fun outfitsAreBoughtWithTheSameCoinsAndSaved() {
+        val st = MapStore()
+        val p = Profile(st)
+        assertTrue(p.ownsOutfit("red"))
+        assertEquals("red", p.selectedOutfit)
+        assertEquals(BuyResult.NOT_ENOUGH, p.buyOutfit("blue"))
+        assertFalse(p.selectOutfit("blue"))
+        repeat(15) { p.onBasket() } // 30 + 30 = 60 monete
+        assertEquals(BuyResult.OK, p.buyOutfit("blue")) // 50
+        assertEquals(10, p.coins)
+        assertEquals(BuyResult.ALREADY_OWNED, p.buyOutfit("blue"))
+        assertEquals(BuyResult.UNKNOWN, p.buyOutfit("nope"))
+        assertTrue(p.selectOutfit("blue"))
+        val again = Profile(st)
+        assertEquals("blue", again.selectedOutfit)
+        assertTrue(again.ownsOutfit("blue"))
+        assertEquals(10, again.coins)
+    }
+
+    @Test
+    fun outfitIdsAreUniqueAndTheFirstIsFree() {
+        assertEquals(0, Outfits.all[0].price)
+        assertEquals(Outfits.all.size, Outfits.all.map { it.id }.toSet().size)
+    }
 }

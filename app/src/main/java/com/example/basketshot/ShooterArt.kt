@@ -24,7 +24,10 @@ class ShooterArt {
      * crouch: 0..1, quanto ti stai caricando (più trascini, più si china).
      * jump: 0..1, avanzamento del salto dopo il rilascio (0 = fermo).
      */
-    fun draw(c: Canvas, w: Float, h: Float, cx: Float, ballX: Float, ballY: Float, ballR: Float, lean: Float, crouch: Float, jump: Float) {
+    fun draw(
+        c: Canvas, w: Float, h: Float, cx: Float, ballX: Float, ballY: Float, ballR: Float,
+        lean: Float, crouch: Float, jump: Float, outfit: Outfit
+    ) {
         val feetY = h * 0.975f - (if (jump > 0f) sin(jump * PI.toFloat()) * h * 0.05f else 0f)
         val H = h * 0.125f
         val dy = crouch * h * 0.028f
@@ -48,7 +51,7 @@ class ShooterArt {
         }
 
         // Pantaloncini
-        fill.color = 0xFF17356B.toInt()
+        fill.color = outfit.shorts
         val sw = legW * 2f + gap + w * 0.014f
         c.drawRoundRect(cx - sw / 2f + dx * 0.3f, shortsTop, cx + sw / 2f + dx * 0.3f, hipY + H * 0.1f, w * 0.01f, w * 0.01f, fill)
 
@@ -56,7 +59,7 @@ class ShooterArt {
         val shoulderY = shortsTop - 0.33f * H + dy
         val shoulderW = w * 0.13f
         val waistW = w * 0.105f
-        fill.color = 0xFFE23B2E.toInt()
+        fill.color = outfit.jersey
         val top = shoulderY
         val bottom = shortsTop + H * 0.02f
         val path = android.graphics.Path().apply {
@@ -67,6 +70,7 @@ class ShooterArt {
             close()
         }
         c.drawPath(path, fill)
+        text.color = outfit.number
         text.textSize = H * 0.24f
         c.drawText("7", cx + dx * 0.65f, top + (bottom - top) * 0.62f, text)
 
@@ -80,7 +84,7 @@ class ShooterArt {
             line.color = 0xFFE0A87A.toInt()
             c.drawLine(sx, sy, hx, handY, line)
             // manica
-            line.color = 0xFFE23B2E.toInt()
+            line.color = outfit.jersey
             c.drawLine(sx, sy, sx + (hx - sx) * 0.28f, sy + (handY - sy) * 0.28f, line)
         }
 
@@ -90,7 +94,7 @@ class ShooterArt {
         val headY = shoulderY - headR * 1.05f
         fill.color = 0xFFE0A87A.toInt()
         c.drawRect(headX - headR * 0.4f, shoulderY - headR * 0.6f, headX + headR * 0.4f, shoulderY + H * 0.01f, fill)
-        fill.color = 0xFF2B1B0E.toInt()
+        fill.color = outfit.hair
         c.drawCircle(headX, headY, headR, fill)
     }
 }
