@@ -131,4 +131,15 @@ class ProfileTest {
         assertEquals(0, Outfits.all[0].price)
         assertEquals(Outfits.all.size, Outfits.all.map { it.id }.toSet().size)
     }
+
+    @Test
+    fun addCoinsAddsAndPersists() {
+        val store = MapStore()
+        val p = Profile(store)
+        p.addCoins(6)
+        p.addCoins(0)
+        p.addCoins(-3)
+        assertEquals(6, p.coins)
+        assertEquals(6, Profile(store).coins)
+    }
 }

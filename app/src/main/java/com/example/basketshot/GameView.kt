@@ -16,7 +16,8 @@ import kotlin.math.min
 /** Disegna la partita e trasforma il tocco in tiro. La logica sta in [BasketModel]. */
 class GameView(
     context: Context,
-    private val profile: Profile
+    private val profile: Profile,
+    private val onDuel: () -> Unit = {}
 ) : View(context) {
 
     private val model = BasketModel(1080f, 2000f, profile.best).also {
@@ -80,6 +81,13 @@ class GameView(
         val w = width.toFloat()
         val h = height.toFloat()
         return RectF(w * 0.70f, h * 0.775f, w * 0.96f, h * 0.835f)
+    }
+
+    /** Il tasto 1 VS 1: a sinistra, alla stessa altezza di SKIN. */
+    private fun duelButton(): RectF {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        return RectF(w * 0.04f, h * 0.775f, w * 0.34f, h * 0.835f)
     }
 
     private fun shopPanel(): RectF =
@@ -172,7 +180,10 @@ class GameView(
         }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (model.state != BasketModel.State.FLYING && shopButton().contains(e.x, e.y)) {
+                if (model.state != BasketModel.State.FLYING && duelButton().contains(e.x, e.y)) {
+                    dragging = false
+                    onDuel()
+                } else if (model.state != BasketModel.State.FLYING && shopButton().contains(e.x, e.y)) {
                     dragging = false
                     shopOpen = true
                     shopMessage = ""
@@ -246,7 +257,10 @@ class GameView(
         drawPopup(canvas, w, h)
         drawConfetti(canvas)
         if (model.state == BasketModel.State.OVER) drawGameOver(canvas, w, h)
-        if (model.state != BasketModel.State.FLYING && !shopOpen) drawShopButton(canvas)
+        if (model.state != BasketModel.State.FLYING && !shopOpen) {
+            drawShopButton(canvas)
+            drawDuelButton(canvas)
+        }
         if (shopOpen) drawShop(canvas, w, h)
 
         postInvalidateOnAnimation()
@@ -375,6 +389,19 @@ class GameView(
         text.textSize = width * 0.045f
         text.color = Color.WHITE
         c.drawText("SKIN", b.left + b.height() * 0.95f, b.centerY() + text.textSize * 0.35f, text)
+    }
+
+    private fun drawDuelButton(c: Canvas) {
+        val b = duelButton()
+        fill.color = 0xCC000000.toInt()
+        c.drawRoundRect(b, b.height() / 2f, b.height() / 2f, fill)
+        stroke.color = 0xFFEF5350.toInt()
+        stroke.strokeWidth = width * 0.006f
+        c.drawRoundRect(b, b.height() / 2f, b.height() / 2f, stroke)
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = width * 0.045f
+        text.color = Color.WHITE
+        c.drawText("1 VS 1", b.centerX(), b.centerY() + text.textSize * 0.35f, text)
     }
 
     private fun drawShop(c: Canvas, w: Float, h: Float) {

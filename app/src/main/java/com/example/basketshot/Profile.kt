@@ -127,6 +127,13 @@ class Profile(private val store: Store) {
         return Reward(earned, bonus)
     }
 
+    /** Monete guadagnate fuori dai canestri (per esempio vincendo un duello). */
+    fun addCoins(n: Int) {
+        if (n <= 0) return
+        coins += n
+        store.putInt(COINS, coins)
+    }
+
     /** Quanti canestri mancano al prossimo bonus. */
     fun basketsToNextBonus(): Int = BONUS_EVERY - progress
 
