@@ -28,7 +28,7 @@ class DuelView(
     private val onExit: () -> Unit
 ) : View(context) {
 
-    private enum class Screen { MODE, LEVEL, LOOK, FIGHT }
+    private enum class Screen { MODE, LEVEL, LOOK, LOCAL, SHOOT, FIGHT }
 
     private class Drag(val side: Int, val sx: Float, val sy: Float, val t0: Long) {
         var cx = sx
@@ -44,6 +44,7 @@ class DuelView(
     }
 
     private val model = DuelModel()
+    private val shoot = ShootoutGame(profile) { screen = Screen.LOCAL }
     private var screen = Screen.MODE
     private var vsBot = false
     private var level = BotLevel.MEDIUM
@@ -98,6 +99,7 @@ class DuelView(
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0) {
             sc = h / DuelModel.H
+            shoot.resize(w, h)
             model.resize(w / sc)
             bg.shader = LinearGradient(
                 0f, 0f, 0f, DuelModel.GROUND,
@@ -114,7 +116,8 @@ class DuelView(
     fun onBack() {
         when (screen) {
             Screen.FIGHT -> screen = Screen.MODE
-            Screen.LEVEL, Screen.LOOK -> screen = Screen.MODE
+            Screen.LEVEL, Screen.LOOK, Screen.LOCAL -> screen = Screen.MODE
+            Screen.SHOOT -> screen = Screen.LOCAL
             Screen.MODE -> onExit()
         }
         drags.clear()
@@ -181,6 +184,10 @@ class DuelView(
     // ------------------------------------------------------------------ tocco
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (screen == Screen.SHOOT) {
+            shoot.touch(e)
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
@@ -204,12 +211,18 @@ class DuelView(
     private fun down(id: Int, x: Float, y: Float) {
         when (screen) {
             Screen.MODE -> when {
-                button(0).contains(x, y) -> startFight(false)
+                button(0).contains(x, y) -> screen = Screen.LOCAL
                 button(1).contains(x, y) -> screen = Screen.LEVEL
                 button(2).contains(x, y) -> screen = Screen.LOOK
                 button(3).contains(x, y) -> onExit()
             }
             Screen.LOOK -> lookDown(x, y)
+            Screen.LOCAL -> when {
+                button(0).contains(x, y) -> startFight(false)
+                button(1).contains(x, y) -> { shoot.resize(width, height); shoot.start(); screen = Screen.SHOOT }
+                button(2).contains(x, y) -> screen = Screen.MODE
+            }
+            Screen.SHOOT -> {}
             Screen.LEVEL -> when {
                 levelButton(0).contains(x, y) -> { level = BotLevel.EASY; startFight(true) }
                 levelButton(1).contains(x, y) -> { level = BotLevel.MEDIUM; startFight(true) }
@@ -274,6 +287,13 @@ class DuelView(
         }
         updateEffects(dt)
 
+        if (screen == Screen.SHOOT) {
+            shoot.update(dt)
+            shoot.draw(canvas)
+            postInvalidateOnAnimation()
+            return
+        }
+
         canvas.save()
         canvas.scale(sc, sc)
         drawArena(canvas)
@@ -281,7 +301,7 @@ class DuelView(
             drawFight(canvas)
         } else {
             drawFighterPreview(canvas)
-            when (screen) { Screen.MODE -> drawModeMenu(canvas); Screen.LOOK -> drawLookMenu(canvas); else -> drawLevelMenu(canvas) }
+            when (screen) { Screen.MODE -> drawModeMenu(canvas); Screen.LOOK -> drawLookMenu(canvas); Screen.LOCAL -> drawLocalMenu(canvas); else -> drawLevelMenu(canvas) }
         }
         canvas.restore()
         postInvalidateOnAnimation()
@@ -620,6 +640,13 @@ class DuelView(
         drawButton(c, button(1), "BOT", 0xFFC62828.toInt(), "Sfida il telefono")
         drawButton(c, button(2), "ASPETTO", 0xFF6A1B9A.toInt(), "Cappellino e colore della pelle dei giocatori")
         drawButton(c, button(3), "INDIETRO", 0xFF37474F.toInt())
+    }
+
+    private fun drawLocalMenu(c: Canvas) {
+        title(c, "LOCALE", "2 giocatori sullo stesso telefono")
+        drawButton(c, button(0), "BATTAGLIA", 0xFF1565C0.toInt(), "Le palle diventano armi")
+        drawButton(c, button(1), "TIRO A CANESTRO", 0xFFEF6C00.toInt(), "Primo a 15 canestri")
+        drawButton(c, button(2), "INDIETRO", 0xFF37474F.toInt())
     }
 
     private fun drawLookMenu(c: Canvas) {
