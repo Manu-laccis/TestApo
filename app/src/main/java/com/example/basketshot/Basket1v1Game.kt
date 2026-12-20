@@ -13,7 +13,7 @@ import android.view.MotionEvent
  * 1 vs 1 Basket: due giocatori sullo stesso schermo che corrono verso il canestro avversario.
  * Disegna in un mondo alto [Basket1v1Model.H] unità, scalato sullo schermo. La logica sta in [Basket1v1Model].
  */
-class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
+class Basket1v1Game(private val profile: Profile, private val onExit: () -> Unit) {
 
     private val model = Basket1v1Model(1600f)
     private var sc = 1f
@@ -22,12 +22,19 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
     private val confetti = Confetti()
     private var shownWinner = -1
 
-    private val outfits = run {
+    private var outfits = arrayOf(Outfits.all[0], Outfits.all[0])
+    private var tones = IntArray(2)
+    private var hats = arrayOf(Hats.all[0], Hats.all[0])
+
+    /** Rilegge l'aspetto dal profilo: può essere cambiato nel menu ASPETTO dopo aver creato la schermata. */
+    private fun refreshLook() {
         val mine = Outfits.byId(profile.selectedOutfit)
-        arrayOf(mine, Outfits.byId(if (mine.id == "blue") "red" else "blue"))
+        outfits = arrayOf(mine, Outfits.byId(if (mine.id == "blue") "red" else "blue"))
+        tones = intArrayOf(SkinTones.byId(profile.selectedTone).color, SkinTones.byId(profile.selectedTone2).color)
+        hats = arrayOf(Hats.byId(profile.selectedHat), Hats.byId(profile.selectedHat2))
     }
-    private val tones = intArrayOf(SkinTones.byId(profile.selectedTone).color, SkinTones.byId(profile.selectedTone2).color)
-    private val hats = arrayOf(Hats.byId(profile.selectedHat), Hats.byId(profile.selectedHat2))
+
+    init { refreshLook() }
 
     private val bg = Paint()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -40,6 +47,7 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
         color = Color.WHITE
     }
     private val rect = RectF()
+    private val path = android.graphics.Path()
 
     fun resize(width: Int, height: Int) {
         sc = height / Basket1v1Model.H
@@ -53,9 +61,12 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
     }
 
     fun start() {
+        refreshLook()
         model.restart()
         pointers.clear()
+        confetti.clear()
         shownWinner = -1
+        applyInput() // niente comandi rimasti "premuti" dalla partita precedente
     }
 
     // ------------------------------------------------------------------ pulsanti
@@ -135,26 +146,74 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
     private fun drawCourt(c: Canvas) {
         val g = Basket1v1Model.GROUND
         c.drawRect(0f, 0f, worldW, g, bg)
+        // pubblico lontano: file di teste scure
+        fill.color = 0x30000000
+        var cx = 20f
+        var row = 0
+        while (cx < worldW) {
+            val cy = 300f + (row % 3) * 22f + kotlin.math.sin(cx * 0.05f) * 6f
+            c.drawCircle(cx, cy, 15f, fill)
+            c.drawRoundRect(cx - 20f, cy + 12f, cx + 20f, cy + 80f, 12f, 12f, fill)
+            cx += 46f
+            row++
+        }
+        // colonne
         fill.color = 0x22000000
         var x = 80f
         while (x < worldW) {
             c.drawRect(x, 120f, x + 40f, g, fill)
             x += 220f
         }
-        // parquet
+        // fasci dei riflettori
+        fill.color = 0x12FFF3C4
+        for (sx in floatArrayOf(worldW * 0.3f, worldW * 0.7f)) {
+            path.reset()
+            path.moveTo(sx - 18f, 0f)
+            path.lineTo(sx + 18f, 0f)
+            path.lineTo(sx + 240f, g)
+            path.lineTo(sx - 240f, g)
+            path.close()
+            c.drawPath(path, fill)
+        }
+        // parquet a listelli
         fill.color = 0xFF8D5B2E.toInt()
         c.drawRect(0f, g, worldW, Basket1v1Model.H, fill)
-        fill.color = 0xFFA96F3A.toInt()
+        stroke.color = 0x22000000
+        stroke.strokeWidth = 3f
+        var px = 0f
+        while (px < worldW) {
+            c.drawLine(px, g, px - 60f, Basket1v1Model.H, stroke)
+            px += 110f
+        }
+        fill.color = 0xFFB07A44.toInt()
         c.drawRect(0f, g, worldW, g + 14f, fill)
-        stroke.color = 0x55FFFFFF
+        fill.color = 0x30000000
+        c.drawRect(0f, g + 14f, worldW, g + 30f, fill)
+        // linee del campo: centrale e aree sotto i canestri
+        stroke.color = 0x66FFFFFF
         stroke.strokeWidth = 4f
-        c.drawLine(worldW / 2f, g, worldW / 2f, Basket1v1Model.H, stroke)
-        // blocco centrale
+        c.drawLine(worldW / 2f, g + 14f, worldW / 2f, Basket1v1Model.H, stroke)
+        for (hx in floatArrayOf(model.targetX(0), model.targetX(1))) {
+            val dir = if (hx < worldW / 2f) 1f else -1f
+            val x1 = hx + dir * 330f
+            c.drawLine(hx - dir * 90f, g + 44f, x1, g + 44f, stroke)
+            c.drawLine(x1, g + 44f, x1 + dir * 30f, Basket1v1Model.H, stroke)
+        }
+        // blocco centrale a mattoni
         rect.set(worldW / 2f - Basket1v1Model.BLOCK_W / 2f, Basket1v1Model.BLOCK_TOP, worldW / 2f + Basket1v1Model.BLOCK_W / 2f, g)
         fill.color = 0xFF455A64.toInt()
         c.drawRoundRect(rect, 10f, 10f, fill)
+        stroke.color = 0x33000000
+        stroke.strokeWidth = 3f
+        var by = rect.top + 30f
+        while (by < g) {
+            c.drawLine(rect.left, by, rect.right, by, stroke)
+            by += 30f
+        }
+        c.drawLine(rect.centerX(), rect.top + 30f, rect.centerX(), rect.top + 60f, stroke)
+        c.drawLine(rect.centerX() - 20f, rect.top + 60f, rect.centerX() - 20f, rect.top + 90f, stroke)
         stroke.color = 0xFFFFC107.toInt()
-        stroke.strokeWidth = 6f
+        stroke.strokeWidth = 8f
         c.drawLine(rect.left, rect.top, rect.right, rect.top, stroke)
     }
 
@@ -215,24 +274,49 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
         val x = p.x
         val feet = p.y
         val pw = Basket1v1Model.PW
-        // gambe
+        val running = p.dir != 0 && p.onGround
+        val phase = if (running) kotlin.math.sin(x * 0.11f) else 0f
+        // ombra a terra: più piccola quando salta
+        val air = ((Basket1v1Model.GROUND - feet) / 260f).coerceIn(0f, 1f)
+        fill.color = (0x44 * (1f - air * 0.6f)).toInt() shl 24
+        c.drawOval(x - 34f * (1f - air * 0.4f), Basket1v1Model.GROUND - 7f, x + 34f * (1f - air * 0.4f), Basket1v1Model.GROUND + 9f, fill)
+        // gambe (si alternano correndo)
         fill.color = tones[side]
-        c.drawRect(x - pw * 0.32f, feet - 26f, x - pw * 0.08f, feet, fill)
-        c.drawRect(x + pw * 0.08f, feet - 26f, x + pw * 0.32f, feet, fill)
+        c.drawRect(x - pw * 0.32f + phase * 7f, feet - 26f, x - pw * 0.08f + phase * 7f, feet, fill)
+        c.drawRect(x + pw * 0.08f - phase * 7f, feet - 26f, x + pw * 0.32f - phase * 7f, feet, fill)
+        fill.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(x - pw * 0.36f + phase * 7f, feet - 7f, x - pw * 0.05f + phase * 7f, feet, 4f, 4f, fill)
+        c.drawRoundRect(x + pw * 0.05f - phase * 7f, feet - 7f, x + pw * 0.36f - phase * 7f, feet, 4f, 4f, fill)
         // pantaloncini e maglia
         fill.color = o.shorts
         c.drawRoundRect(x - pw * 0.42f, feet - 48f, x + pw * 0.42f, feet - 24f, 6f, 6f, fill)
+        // braccio dietro
+        stroke.strokeWidth = 9f
+        stroke.color = Ui.darken(tones[side], 0.85f)
+        val armSwing = if (air > 0f) -30f else phase * 18f
+        c.drawLine(x, feet - 74f, x - p.facing * 14f - armSwing * 0.3f, feet - 52f + (if (air > 0f) -36f else 0f), stroke)
         fill.color = o.jersey
         c.drawRoundRect(x - pw * 0.46f, feet - 82f, x + pw * 0.46f, feet - 44f, 8f, 8f, fill)
-        // testa
+        // numero sulla maglia
+        text.textAlign = Paint.Align.CENTER
+        text.textSize = 24f
+        text.color = o.number
+        c.drawText("7", x, feet - 56f, text)
+        // braccio davanti (alzato quando salta)
+        stroke.color = tones[side]
+        c.drawLine(x, feet - 74f, x + p.facing * 20f + armSwing * 0.3f, feet - 50f + (if (air > 0f) -46f else 0f), stroke)
+        // collo e testa
         val hr = 17f
         val hy = feet - 98f
         fill.color = tones[side]
+        c.drawRect(x - 6f, feet - 86f, x + 6f, feet - 80f, fill)
         c.drawCircle(x, hy, hr, fill)
         fill.color = o.hair
         c.drawArc(x - hr, hy - hr, x + hr, hy + hr, 180f, 180f, true, fill)
         fill.color = Color.WHITE
         c.drawCircle(x + p.facing * 7f, hy - 1f, 3.5f, fill)
+        fill.color = 0xFF222222.toInt()
+        c.drawCircle(x + p.facing * 8f, hy - 1f, 1.8f, fill)
         HatArt.draw(c, hats[side], x, hy, hr, p.facing)
         // effetti attivi
         if (p.boost > 0f || p.highJump > 0f || p.slow > 0f) {
@@ -243,12 +327,25 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
     }
 
     private fun drawHud(c: Canvas) {
-        text.color = Color.WHITE
-        text.textSize = 40f
-        text.textAlign = Paint.Align.LEFT
-        c.drawText("Giocatore 2: ${model.rules.counts[1]}", 24f, 52f, text)
-        text.textAlign = Paint.Align.RIGHT
-        c.drawText("Giocatore 1: ${model.rules.counts[0]}", worldW - 24f, 52f, text)
+        // targhette dei punteggi: giocatore 2 a sinistra (rosso), giocatore 1 a destra (blu)
+        for (s in 0..1) {
+            val left = s == 1
+            val col = if (s == 0) 0xFF1565C0.toInt() else 0xFFC62828.toInt()
+            val x0 = if (left) 24f else worldW - 24f - 300f
+            rect.set(x0, 14f, x0 + 300f, 82f)
+            fill.color = 0xAA000000.toInt()
+            c.drawRoundRect(rect, 18f, 18f, fill)
+            fill.color = col
+            c.drawRoundRect(x0, 14f, x0 + 14f, 82f, 7f, 7f, fill)
+            text.textAlign = Paint.Align.LEFT
+            text.color = 0xCCFFFFFF.toInt()
+            text.textSize = 22f
+            c.drawText("GIOCATORE ${if (s == 0) 1 else 2} · a ${ShootoutRules.TARGET}", x0 + 30f, 42f, text)
+            text.color = Color.WHITE
+            text.textSize = 40f
+            text.textAlign = Paint.Align.RIGHT
+            c.drawText("${model.rules.counts[s]}", x0 + 284f, 68f, text)
+        }
         text.textSize = 24f
         text.color = 0xCCFFFFFF.toInt()
         for (s in 0..1) {
@@ -260,7 +357,7 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
             }
             if (label.isNotEmpty()) {
                 text.textAlign = if (s == 1) Paint.Align.LEFT else Paint.Align.RIGHT
-                c.drawText(label, if (s == 1) 24f else worldW - 24f, 86f, text)
+                c.drawText(label, if (s == 1) 30f else worldW - 30f, 112f, text)
             }
         }
         drawButton(c, exitButton(), "ESCI", 0xFF37474F.toInt(), 28f)
@@ -277,21 +374,32 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
     private fun drawControls(c: Canvas) {
         for (s in 0..1) {
             val col = if (s == 0) 0xFF1565C0.toInt() else 0xFFC62828.toInt()
-            drawPad(c, left(s), "◄", col, held(left(s)))
-            drawPad(c, right(s), "►", col, held(right(s)))
+            drawPad(c, left(s), "L", col, held(left(s)))
+            drawPad(c, right(s), "R", col, held(right(s)))
             drawPad(c, jump(s), "SALTA", col, held(jump(s)))
         }
     }
 
     private fun drawPad(c: Canvas, r: RectF, label: String, col: Int, on: Boolean) {
-        fill.color = col
-        fill.alpha = if (on) 255 else 150
-        c.drawRoundRect(r, 24f, 24f, fill)
-        fill.alpha = 255
+        Ui.button(c, r, if (on) Ui.darken(col, 0.8f) else col, 24f, fill, stroke, pressed = on)
         text.color = Color.WHITE
         text.textAlign = Paint.Align.CENTER
-        text.textSize = if (label.length > 1) 32f else 48f
-        c.drawText(label, r.centerX(), r.centerY() + 14f, text)
+        if (label == "L" || label == "R") {
+            // freccia disegnata, non dipende dal font del telefono
+            val dir = if (label == "L") -1f else 1f
+            val cx = r.centerX()
+            val cy = r.centerY() + (if (on) 2f else 0f)
+            path.reset()
+            path.moveTo(cx + dir * 22f, cy)
+            path.lineTo(cx - dir * 16f, cy - 24f)
+            path.lineTo(cx - dir * 16f, cy + 24f)
+            path.close()
+            fill.color = Color.WHITE
+            c.drawPath(path, fill)
+        } else {
+            text.textSize = 32f
+            c.drawText(label, r.centerX(), r.centerY() + 12f, text)
+        }
     }
 
     private fun drawWinner(c: Canvas) {
@@ -308,11 +416,7 @@ class Basket1v1Game(profile: Profile, private val onExit: () -> Unit) {
     }
 
     private fun drawButton(c: Canvas, r: RectF, label: String, color: Int, size: Float) {
-        fill.color = color
-        c.drawRoundRect(r, 26f, 26f, fill)
-        stroke.color = 0x88FFFFFF.toInt()
-        stroke.strokeWidth = 4f
-        c.drawRoundRect(r, 26f, 26f, stroke)
+        Ui.button(c, r, color, 26f, fill, stroke)
         text.color = Color.WHITE
         text.textAlign = Paint.Align.CENTER
         text.textSize = size

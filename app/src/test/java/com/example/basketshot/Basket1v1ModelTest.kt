@@ -60,4 +60,27 @@ class Basket1v1ModelTest {
         assertEquals(-1, m.rules.winner)
         assertFalse(m.rules.counts.any { it != 0 })
     }
+
+    @Test
+    fun pickupsNeverAppearWhereNobodyCanReachThem() {
+        val keepOut = Basket1v1Model.BLOCK_W / 2f + Basket1v1Model.PW / 2f + Basket1v1Model.PICK_R
+        for (seed in 1..300) {
+            val m = Basket1v1Model(1600f, Random(seed))
+            var t = 0f
+            while (m.pickup == null && t < 5f) { m.update(1f / 60f); t += 1f / 60f }
+            val pk = m.pickup
+            assertTrue("seed $seed: nessun potenziamento", pk != null)
+            assertTrue("seed ${seed}: x=${pk!!.x} troppo vicino al blocco", kotlin.math.abs(pk.x - 800f) >= keepOut)
+        }
+    }
+
+    @Test
+    fun heldInputsAreClearedWhenInputsAreReset() {
+        val m = model()
+        m.setInput(0, 1, true)
+        m.setInput(0, 0, false)
+        val x = m.players[0].x
+        run(m, 0.5f)
+        assertEquals(x, m.players[0].x, 0.001f)
+    }
 }

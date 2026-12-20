@@ -64,5 +64,7 @@ class Confetti(private val random: Random = Random()) {
         }
     }
 
+    fun clear() = pieces.clear()
+
     val isActive: Boolean get() = pieces.isNotEmpty()
 }

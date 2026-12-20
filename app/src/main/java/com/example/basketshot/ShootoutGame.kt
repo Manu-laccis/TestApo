@@ -14,7 +14,7 @@ import android.view.MotionEvent
  * Tiro a Canestro a due: lo schermo (in pixel) è diviso in due metà indipendenti.
  * Sinistra = Giocatore 2, destra = Giocatore 1. Ogni metà è una partita di tiro con la propria palla e il proprio canestro.
  */
-class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
+class ShootoutGame(private val profile: Profile, private val onExit: () -> Unit) {
 
     private class Drag(val sx: Float, val sy: Float) {
         var cx = sx
@@ -27,16 +27,24 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     private val seen = IntArray(2)
     private val drags = arrayOfNulls<Drag>(2)
     private val dragIds = IntArray(2) { -1 }
-    private val balls = arrayOf(
-        Skins.byId(profile.selected),
-        Skins.byId(if (profile.selected == "ice") "fire" else "ice")
-    )
-    private val outfits = run {
+    private var balls = arrayOf(Skins.all[0], Skins.all[0])
+    private var outfits = arrayOf(Outfits.all[0], Outfits.all[0])
+    private var tones = IntArray(2)
+    private var hats = arrayOf(Hats.all[0], Hats.all[0])
+
+    /** Rilegge l'aspetto dal profilo: può essere cambiato nel menu ASPETTO dopo aver creato la schermata. */
+    private fun refreshLook() {
+        balls = arrayOf(
+            Skins.byId(profile.selected),
+            Skins.byId(if (profile.selected == "ice") "fire" else "ice")
+        )
         val mine = Outfits.byId(profile.selectedOutfit)
-        arrayOf(mine, Outfits.byId(if (mine.id == "blue") "red" else "blue"))
+        outfits = arrayOf(mine, Outfits.byId(if (mine.id == "blue") "red" else "blue"))
+        tones = intArrayOf(SkinTones.byId(profile.selectedTone).color, SkinTones.byId(profile.selectedTone2).color)
+        hats = arrayOf(Hats.byId(profile.selectedHat), Hats.byId(profile.selectedHat2))
     }
-    private val tones = intArrayOf(SkinTones.byId(profile.selectedTone).color, SkinTones.byId(profile.selectedTone2).color)
-    private val hats = arrayOf(Hats.byId(profile.selectedHat), Hats.byId(profile.selectedHat2))
+
+    init { refreshLook() }
     private val shooters = arrayOf(ShooterArt(), ShooterArt())
     private val jumpAge = floatArrayOf(1f, 1f)
     private val prevState = arrayOf(BasketModel.State.READY, BasketModel.State.READY)
@@ -76,6 +84,9 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     }
 
     private fun restart() {
+        refreshLook()
+        confetti.clear()
+        shownWinner = -1
         rules.reset()
         for (i in 0..1) {
             models[i].restart()
@@ -88,6 +99,14 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     }
 
     fun start() = restart()
+
+    /** Libera le immagini del campo quando la schermata non serve più. */
+    fun release() {
+        for (i in 0..1) {
+            courts[i]?.recycle()
+            courts[i] = null
+        }
+    }
 
     private fun exitButton() = RectF(w / 2f - 90f, 12f, w / 2f + 90f, 64f)
     private fun replayButton() = RectF(w / 2f - 220f, h * 0.55f, w / 2f + 220f, h * 0.55f + 120f)
@@ -338,11 +357,7 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     }
 
     private fun drawButton(c: Canvas, r: RectF, label: String, color: Int, size: Float) {
-        fill.color = color
-        c.drawRoundRect(r, 30f, 30f, fill)
-        stroke.color = 0x88FFFFFF.toInt()
-        stroke.strokeWidth = 4f
-        c.drawRoundRect(r, 30f, 30f, stroke)
+        Ui.button(c, r, color, 30f, fill, stroke)
         text.color = Color.WHITE
         text.textAlign = Paint.Align.CENTER
         text.textSize = size

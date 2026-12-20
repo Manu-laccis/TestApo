@@ -53,6 +53,8 @@ class DuelView(
     private var sc = 1f
     private var lastNanos = 0L
     private var fightAge = 0f
+    private var shake = 0f
+    private val vignette = Paint()
     private var rewardPaid = false
     private var rewardText = ""
 
@@ -103,6 +105,11 @@ class DuelView(
             shoot.resize(w, h)
             basket.resize(w, h)
             model.resize(w / sc)
+            vignette.shader = android.graphics.RadialGradient(
+                worldW / 2f, DuelModel.H / 2f, worldW * 0.62f,
+                intArrayOf(0x00000000, 0x00000000, 0x77000000),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
             bg.shader = LinearGradient(
                 0f, 0f, 0f, DuelModel.GROUND,
                 intArrayOf(0xFF140B2E.toInt(), 0xFF3A1C5A.toInt(), 0xFFE0704A.toInt()),
@@ -110,6 +117,11 @@ class DuelView(
                 Shader.TileMode.CLAMP
             )
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        shoot.release()
+        super.onDetachedFromWindow()
     }
 
     // ------------------------------------------------------------------ navigazione
@@ -310,7 +322,11 @@ class DuelView(
 
         canvas.save()
         canvas.scale(sc, sc)
+        if (shake > 0f && screen == Screen.FIGHT) {
+            canvas.translate((rnd.nextFloat() - 0.5f) * 2f * shake * 40f, (rnd.nextFloat() - 0.5f) * 2f * shake * 40f)
+        }
         drawArena(canvas)
+        canvas.drawRect(-60f, -60f, worldW + 60f, DuelModel.H + 60f, vignette)
         if (screen == Screen.FIGHT) {
             drawFight(canvas)
         } else {
@@ -336,10 +352,14 @@ class DuelView(
                 sparks += Spark(h.x, h.y, cos(a) * v, sin(a) * v - 120f, if (it % 3 == 0) 0xFFFFFFFF.toInt() else col)
             }
         }
+        if (model.hits.isNotEmpty()) {
+            shake = maxOf(shake, if (model.hits.any { it.head }) 0.45f else 0.25f)
+        }
         model.hits.clear()
     }
 
     private fun updateEffects(dt: Float) {
+        shake = maxOf(0f, shake - dt * 1.6f)
         floaters.removeAll { it.age > 1f }
         for (f in floaters) {
             f.age += dt
@@ -502,6 +522,10 @@ class DuelView(
         line.color = shorts
         c.drawLine(x, hipY, x - 24f, feet - 4f, line)
         c.drawLine(x, hipY, x + 24f, feet - 4f, line)
+        // Il busto "respira" appena
+        val bob = if (screen == Screen.FIGHT && f.lift <= 0f) sin(fightAge * 4.2f + f.side * 1.7f) * 3f else 0f
+        c.save()
+        c.translate(0f, bob)
         // Braccio dietro
         line.strokeWidth = 13f
         line.color = body
@@ -540,6 +564,7 @@ class DuelView(
         if (screen == Screen.FIGHT && f.reload <= 0f && model.state == DuelModel.State.FIGHT) {
             drawShot(c, hx + dir * 4f, hy - 18f, 0f, 0f, 20f, skins[f.side], fightAge * 2f, false)
         }
+        c.restore()
         // Barra di ricarica sotto i piedi
         if (screen == Screen.FIGHT && f.reload > 0f) {
             fill.color = 0x55000000
@@ -619,11 +644,7 @@ class DuelView(
     // ------------------------------------------------------------------ menu
 
     private fun drawButton(c: Canvas, r: RectF, label: String, color: Int, sub: String? = null) {
-        fill.color = color
-        c.drawRoundRect(r, 30f, 30f, fill)
-        line.color = 0x88FFFFFF.toInt()
-        line.strokeWidth = 4f
-        c.drawRoundRect(r, 30f, 30f, line)
+        Ui.button(c, r, color, 30f, fill, line)
         text.color = Color.WHITE
         text.textAlign = Paint.Align.CENTER
         if (sub == null) {
@@ -642,6 +663,9 @@ class DuelView(
         text.textAlign = Paint.Align.CENTER
         text.color = Color.WHITE
         text.textSize = 120f
+        text.color = 0x66000000
+        c.drawText(s, worldW / 2f + 5f, 165f, text)
+        text.color = Color.WHITE
         c.drawText(s, worldW / 2f, 160f, text)
         text.textSize = 34f
         text.color = 0xCCFFFFFF.toInt()

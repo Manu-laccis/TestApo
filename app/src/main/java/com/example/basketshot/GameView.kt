@@ -55,6 +55,12 @@ class GameView(
     }
     private val rect = RectF()
 
+    override fun onDetachedFromWindow() {
+        court?.recycle()
+        court = null
+        super.onDetachedFromWindow()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0) {

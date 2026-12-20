@@ -151,10 +151,7 @@ class Basket1v1Model(w: Float, private val random: Random = Random.Default) {
             spawnTimer -= dt
             if (spawnTimer <= 0f) {
                 val types = PickupType.values()
-                pickup = Pickup(types[random.nextInt(types.size)], w * (0.25f + 0.5f * random.nextFloat()).let { x ->
-                    // mai dentro il blocco centrale
-                    if (abs(x - w / 2f) < BLOCK_W) x + BLOCK_W * 2f else x
-                })
+                pickup = Pickup(types[random.nextInt(types.size)], pickupX())
                 spawnTimer = SPAWN_EVERY
             }
             return
@@ -171,6 +168,14 @@ class Basket1v1Model(w: Float, private val random: Random = Random.Default) {
                 return
             }
         }
+    }
+
+    /** Un punto a metà campo ma mai vicino al blocco centrale, altrimenti non si potrebbe prendere. */
+    private fun pickupX(): Float {
+        val x = w * (0.25f + 0.5f * random.nextFloat())
+        val keepOut = BLOCK_W / 2f + PW / 2f + PICK_R + 10f
+        if (abs(x - w / 2f) >= keepOut) return x
+        return if (x < w / 2f) w / 2f - keepOut else w / 2f + keepOut
     }
 
     private fun apply(t: PickupType, p: Player) {
