@@ -52,8 +52,9 @@ class DuelModel(var w: Float = 1920f) {
     }
 
     private fun placeFighters() {
-        fighters[0].x = w * 0.10f
-        fighters[1].x = w * 0.90f
+        // Il giocatore 1 sta a destra, l'avversario (giocatore 2 o bot) a sinistra.
+        fighters[0].x = w * 0.90f
+        fighters[1].x = w * 0.10f
     }
 
     fun reset() {
@@ -73,7 +74,7 @@ class DuelModel(var w: Float = 1920f) {
     }
 
     /** Centro della mano da cui parte la palla. */
-    fun muzzleX(side: Int): Float = fighters[side].x + (if (side == 0) 40f else -40f)
+    fun muzzleX(side: Int): Float = fighters[side].x + (if (side == 0) -40f else 40f)
     fun muzzleY(side: Int): Float = GROUND - fighters[side].lift - 150f
 
     /**

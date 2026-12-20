@@ -51,7 +51,7 @@ class DuelTest {
         m.fighters[0].reload = 0f
         val y = m.muzzleY(0)
         // Palla quasi piatta verso destra: gravità trascurabile su pochi px, la mettiamo sul bersaglio
-        m.shots += Shot(m.fighters[1].x - 100f, DuelModel.GROUND - 70f, 800f, 0f, 0)
+        m.shots += Shot(m.fighters[1].x + 100f, DuelModel.GROUND - 70f, -800f, 0f, 0)
         m.shots += Shot(m.fighters[0].x, DuelModel.GROUND - 70f, 0f, 0f, 0)
         run(m, 0.5f)
         assertEquals(DuelModel.MAX_HP - DuelModel.BODY_DAMAGE, m.fighters[1].hp, 0.01f)
@@ -62,7 +62,7 @@ class DuelTest {
     @Test fun headshotDoublesDamage() {
         val m = DuelModel()
         val headY = DuelModel.GROUND - DuelModel.BODY_H - DuelModel.HEAD_R
-        m.shots += Shot(m.fighters[1].x - 60f, headY, 600f, 0f, 0)
+        m.shots += Shot(m.fighters[1].x + 60f, headY, -600f, 0f, 0)
         run(m, 0.3f)
         assertEquals(DuelModel.MAX_HP - DuelModel.HEAD_DAMAGE, m.fighters[1].hp, 0.01f)
         assertTrue(m.hits.single().head)
@@ -73,9 +73,16 @@ class DuelTest {
         m.jump(1)
         run(m, 0.3f) // ora è in alto
         assertTrue(m.fighters[1].lift > 100f)
-        m.shots += Shot(m.fighters[1].x - 100f, DuelModel.GROUND - 20f, 900f, 0f, 0)
+        m.shots += Shot(m.fighters[1].x + 100f, DuelModel.GROUND - 20f, -900f, 0f, 0)
         run(m, 0.15f)
         assertEquals(DuelModel.MAX_HP, m.fighters[1].hp, 0.01f)
+    }
+
+    @Test fun playerOneStandsOnTheRight() {
+        val m = DuelModel()
+        assertTrue(m.fighters[0].x > m.fighters[1].x)
+        assertTrue(m.muzzleX(0) < m.fighters[0].x)
+        assertTrue(m.muzzleX(1) > m.fighters[1].x)
     }
 
     @Test fun jumpLandsBack() {
@@ -88,7 +95,7 @@ class DuelTest {
     @Test fun lethalHitEndsDuelAndCountsWin() {
         val m = DuelModel()
         m.fighters[1].hp = 5f
-        m.shots += Shot(m.fighters[1].x - 60f, DuelModel.GROUND - 70f, 800f, 0f, 0)
+        m.shots += Shot(m.fighters[1].x + 60f, DuelModel.GROUND - 70f, -800f, 0f, 0)
         run(m, 0.3f)
         assertEquals(DuelModel.State.OVER, m.state)
         assertEquals(0, m.winner)

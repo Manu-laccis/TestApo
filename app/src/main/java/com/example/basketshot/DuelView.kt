@@ -197,7 +197,7 @@ class DuelView(
                     }
                     return
                 }
-                val side = if (vsBot) 0 else if (x < worldW / 2f) 0 else 1
+                val side = if (vsBot) 0 else if (x < worldW / 2f) 1 else 0
                 if (drags.values.none { it.side == side }) {
                     drags[id] = Drag(side, x, y, System.currentTimeMillis())
                 }
@@ -341,7 +341,7 @@ class DuelView(
             text.textSize = 34f
             text.color = withAlpha(Color.WHITE, min(1f, (6f - fightAge)))
             val hint = if (vsBot) "Trascina all'indietro e rilascia per tirare · tocca per saltare"
-            else "Metà sinistra: G1 · metà destra: G2 · trascina all'indietro per tirare, tocca per saltare"
+            else "Metà destra: G1 · metà sinistra: G2 · trascina all'indietro per tirare, tocca per saltare"
             c.drawText(hint, worldW / 2f, 840f, text)
         }
         if (model.state == DuelModel.State.OVER) drawOver(c)
@@ -401,7 +401,7 @@ class DuelView(
 
     private fun drawFighter(c: Canvas, f: Fighter, drag: Drag?) {
         val o = outfits[f.side]
-        val dir = if (f.side == 0) 1f else -1f
+        val dir = if (f.side == 0) -1f else 1f // verso l'avversario
         val feet = DuelModel.GROUND - f.lift
         val x = f.x
         val skin = 0xFFFFD6A5.toInt()
@@ -490,7 +490,8 @@ class DuelView(
         val barW = w / 2f - 200f
         for (side in 0..1) {
             val f = model.fighters[side]
-            val x0 = if (side == 0) 60f else w - 60f - barW
+            val left = side == 1
+            val x0 = if (left) 60f else w - 60f - barW
             fill.color = 0x99000000.toInt()
             rect.set(x0, 52f, x0 + barW, 92f)
             c.drawRoundRect(rect, 12f, 12f, fill)
@@ -501,12 +502,12 @@ class DuelView(
                 else -> 0xFFE53935.toInt()
             }
             val fw = barW * frac
-            if (side == 0) rect.set(x0, 52f, x0 + fw, 92f) else rect.set(x0 + barW - fw, 52f, x0 + barW, 92f)
+            if (left) rect.set(x0, 52f, x0 + fw, 92f) else rect.set(x0 + barW - fw, 52f, x0 + barW, 92f)
             if (fw > 0f) c.drawRoundRect(rect, 12f, 12f, fill)
             text.textSize = 34f
             text.color = Color.WHITE
-            text.textAlign = if (side == 0) Paint.Align.LEFT else Paint.Align.RIGHT
-            c.drawText(name(side), if (side == 0) x0 else x0 + barW, 40f, text)
+            text.textAlign = if (left) Paint.Align.LEFT else Paint.Align.RIGHT
+            c.drawText(name(side), if (left) x0 else x0 + barW, 40f, text)
             text.textSize = 30f
             text.textAlign = Paint.Align.CENTER
             c.drawText("${f.hp.toInt()}", x0 + barW / 2f, 84f, text)
@@ -520,7 +521,7 @@ class DuelView(
         text.color = Color.WHITE
         c.drawText("ESCI", b.centerX(), b.centerY() + 11f, text)
         text.textSize = 40f
-        c.drawText("${model.wins[0]} - ${model.wins[1]}", w / 2f, 130f, text)
+        c.drawText("${model.wins[1]} - ${model.wins[0]}", w / 2f, 130f, text)
     }
 
     private fun drawOver(c: Canvas) {
