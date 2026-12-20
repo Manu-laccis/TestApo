@@ -234,19 +234,19 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
         val accent = if (i == 0) 0xFF1565C0.toInt() else 0xFFC62828.toInt()
         // targhetta col contatore
         // Giocatore 1 (metà destra): targhetta a destra, per non finire sotto il tasto ESCI al centro
-        val plateLeft = if (i == 0) hw - u * 0.03f - u * 0.5f else u * 0.03f
-        rect.set(plateLeft, u * 0.03f, plateLeft + u * 0.5f, u * 0.03f + u * 0.17f)
+        val plateLeft = if (i == 0) hw - u * 0.03f - u * 0.38f else u * 0.03f
+        rect.set(plateLeft, u * 0.03f, plateLeft + u * 0.38f, u * 0.03f + u * 0.12f)
         fill.color = 0xAA000000.toInt()
         c.drawRoundRect(rect, u * 0.03f, u * 0.03f, fill)
         fill.color = accent
         c.drawRoundRect(rect.left, rect.top, rect.left + u * 0.02f, rect.bottom, u * 0.01f, u * 0.01f, fill)
         text.textAlign = Paint.Align.LEFT
         text.color = Color.WHITE
-        text.textSize = u * 0.065f
-        c.drawText("Canestri: ${rules.counts[i]}", rect.left + u * 0.04f, rect.top + u * 0.075f, text)
-        text.textSize = u * 0.04f
+        text.textSize = u * 0.045f
+        c.drawText("Canestri: ${rules.counts[i]}", rect.left + u * 0.04f, rect.top + u * 0.053f, text)
+        text.textSize = u * 0.028f
         text.color = 0xCCFFFFFF.toInt()
-        c.drawText("Giocatore ${if (i == 0) 1 else 2} · primo a ${ShootoutRules.TARGET}", rect.left + u * 0.04f, rect.top + u * 0.14f, text)
+        c.drawText("Giocatore ${if (i == 0) 1 else 2} · primo a ${ShootoutRules.TARGET}", rect.left + u * 0.04f, rect.top + u * 0.098f, text)
         if (m.popupAge < 1.1f && m.popup.isNotEmpty() && m.popup != "GAME OVER") {
             val t = minOf(1f, m.popupAge / 1.1f)
             text.textAlign = Paint.Align.CENTER
