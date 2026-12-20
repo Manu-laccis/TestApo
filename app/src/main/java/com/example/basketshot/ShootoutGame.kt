@@ -233,7 +233,9 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
         val u = minOf(hw, h)
         val accent = if (i == 0) 0xFF1565C0.toInt() else 0xFFC62828.toInt()
         // targhetta col contatore
-        rect.set(u * 0.03f, u * 0.03f, u * 0.03f + u * 0.5f, u * 0.03f + u * 0.17f)
+        // Giocatore 1 (metà destra): targhetta a destra, per non finire sotto il tasto ESCI al centro
+        val plateLeft = if (i == 0) hw - u * 0.03f - u * 0.5f else u * 0.03f
+        rect.set(plateLeft, u * 0.03f, plateLeft + u * 0.5f, u * 0.03f + u * 0.17f)
         fill.color = 0xAA000000.toInt()
         c.drawRoundRect(rect, u * 0.03f, u * 0.03f, fill)
         fill.color = accent
