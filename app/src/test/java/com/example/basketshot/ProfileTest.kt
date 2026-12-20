@@ -179,12 +179,12 @@ class ProfileTest {
         p.addCoins(30)
         p.buyHat("cap")
         assertTrue(p.selectHat2("cap"))
-        assertTrue(p.selectTone2("light"))
+        assertTrue(p.selectTone2("fair"))
         assertFalse(p.selectTone2("viola"))
         assertEquals("none", p.selectedHat)
         val again = Profile(store)
         assertEquals("cap", again.selectedHat2)
-        assertEquals("light", again.selectedTone2)
+        assertEquals("fair", again.selectedTone2)
         assertEquals(listOf("none", "cap"), again.ownedHatIds())
     }
 
