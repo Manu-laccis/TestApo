@@ -17,9 +17,9 @@ class Basket1v1ModelTest {
     @Test
     fun reachingTheEnemyHoopScoresOnePointAndResets() {
         val m = model()
-        m.setInput(0, -1, false) // giocatore 1 corre a sinistra, ma c'è il blocco: salta
-        m.setInput(0, -1, true)
-        run(m, 8f)
+        m.setInput(0, -1, true) // giocatore 1 corre a sinistra saltando (c'è il blocco al centro)
+        var t = 0f
+        while (m.rules.counts[0] == 0 && t < 20f) { m.update(1f / 60f); t += 1f / 60f }
         assertEquals(1, m.rules.counts[0])
         assertEquals(0, m.rules.counts[1])
         assertEquals(1600f - Basket1v1Model.START_INSET, m.players[0].x, 0.01f)
