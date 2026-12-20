@@ -26,7 +26,8 @@ class ShooterArt {
      */
     fun draw(
         c: Canvas, w: Float, h: Float, cx: Float, ballX: Float, ballY: Float, ballR: Float,
-        lean: Float, crouch: Float, jump: Float, outfit: Outfit
+        lean: Float, crouch: Float, jump: Float, outfit: Outfit,
+        tone: Int = 0xFFE0A87A.toInt(), hat: Hat = Hats.all[0]
     ) {
         val feetY = h * 0.975f - (if (jump > 0f) sin(jump * PI.toFloat()) * h * 0.05f else 0f)
         val H = h * 0.125f
@@ -44,7 +45,7 @@ class ShooterArt {
             val lx = cx + s * (gap / 2f + legW / 2f) + dx * 0.3f
             c.drawRoundRect(lx - legW * 0.62f, feetY - H * 0.07f, lx + legW * 0.62f, feetY, legW * 0.3f, legW * 0.3f, fill)
         }
-        fill.color = 0xFFE0A87A.toInt()
+        fill.color = tone
         for (s in intArrayOf(-1, 1)) {
             val lx = cx + s * (gap / 2f + legW / 2f) + dx * 0.3f
             c.drawRect(lx - legW / 2f, hipY, lx + legW / 2f, feetY - H * 0.06f, fill)
@@ -81,7 +82,7 @@ class ShooterArt {
             val sy = shoulderY + H * 0.04f
             val hx = ballX + s * ballR * 0.85f
             line.strokeWidth = w * 0.03f
-            line.color = 0xFFE0A87A.toInt()
+            line.color = tone
             c.drawLine(sx, sy, hx, handY, line)
             // manica
             line.color = outfit.jersey
@@ -92,9 +93,10 @@ class ShooterArt {
         val headR = w * 0.03f
         val headX = cx + dx * 1.1f
         val headY = shoulderY - headR * 1.05f
-        fill.color = 0xFFE0A87A.toInt()
+        fill.color = tone
         c.drawRect(headX - headR * 0.4f, shoulderY - headR * 0.6f, headX + headR * 0.4f, shoulderY + H * 0.01f, fill)
         fill.color = outfit.hair
         c.drawCircle(headX, headY, headR, fill)
+        HatArt.draw(c, hat, headX, headY, headR, 0f)
     }
 }

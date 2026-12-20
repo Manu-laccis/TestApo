@@ -74,6 +74,37 @@ object Outfits {
 enum class BuyResult { OK, NOT_ENOUGH, ALREADY_OWNED, UNKNOWN }
 
 /** Monete di un canestro; bonus = true quando scatta il premio ogni 5 canestri. */
+/** Colore della pelle: sempre tutti gratis. */
+class SkinTone(val id: String, val name: String, val color: Int)
+
+object SkinTones {
+    val all: List<SkinTone> = listOf(
+        SkinTone("fair", "Chiara", 0xFFFFDFC4.toInt()),
+        SkinTone("olive", "Olivastra", 0xFFE0A87A.toInt()),
+        SkinTone("tan", "Abbronzata", 0xFFC68642.toInt()),
+        SkinTone("brown", "Bruna", 0xFF8D5524.toInt()),
+        SkinTone("dark", "Scura", 0xFF5C3A21.toInt())
+    )
+
+    fun byId(id: String): SkinTone = all.firstOrNull { it.id == id } ?: all[1]
+}
+
+enum class HatKind { NONE, CAP, BEANIE, BAND, CROWN }
+
+class Hat(val id: String, val name: String, val price: Int, val kind: HatKind, val color: Int, val accent: Int, val note: String)
+
+object Hats {
+    val all: List<Hat> = listOf(
+        Hat("none", "Nessun cappello", 0, HatKind.NONE, 0, 0, "A testa nuda"),
+        Hat("band", "Fascia", 20, HatKind.BAND, 0xFFE53935.toInt(), 0xFFFFFFFF.toInt(), "Fascia rossa per i capelli"),
+        Hat("cap", "Cappellino", 25, HatKind.CAP, 0xFF1E88E5.toInt(), 0xFFFFFFFF.toInt(), "Cappellino blu con visiera"),
+        Hat("beanie", "Berretto", 35, HatKind.BEANIE, 0xFFFB8C00.toInt(), 0xFFFFFFFF.toInt(), "Berretto arancione col pon-pon"),
+        Hat("crown", "Corona", 120, HatKind.CROWN, 0xFFFFC107.toInt(), 0xFFE53935.toInt(), "Per i campioni")
+    )
+
+    fun byId(id: String): Hat = all.firstOrNull { it.id == id } ?: all[0]
+}
+
 class Reward(val coins: Int, val bonus: Boolean)
 
 /** Record, monete e palloni posseduti del giocatore. Ogni modifica viene salvata subito. */
@@ -90,6 +121,11 @@ class Profile(private val store: Store) {
     private val ownedOutfits = mutableSetOf(Outfits.all[0].id)
     var selectedOutfit: String = Outfits.all[0].id
         private set
+    private val ownedHats = mutableSetOf(Hats.all[0].id)
+    var selectedHat: String = Hats.all[0].id
+        private set
+    var selectedTone: String = SkinTones.byId(store.getString(TONE, "olive")).id
+        private set
 
     init {
         store.getString(OWNED, "").split(',')
@@ -102,6 +138,11 @@ class Profile(private val store: Store) {
             .forEach { ownedOutfits.add(it) }
         val savedOutfit = store.getString(OUTFIT, Outfits.all[0].id)
         if (savedOutfit in ownedOutfits) selectedOutfit = savedOutfit
+        store.getString(OWNED_HATS, "").split(',')
+            .filter { id -> Hats.all.any { it.id == id } }
+            .forEach { ownedHats.add(it) }
+        val savedHat = store.getString(HAT, Hats.all[0].id)
+        if (savedHat in ownedHats) selectedHat = savedHat
     }
 
     fun updateBest(value: Int) {
@@ -170,6 +211,33 @@ class Profile(private val store: Store) {
         return true
     }
 
+    fun ownsHat(id: String): Boolean = id in ownedHats
+
+    fun buyHat(id: String): BuyResult {
+        val h = Hats.all.firstOrNull { it.id == id } ?: return BuyResult.UNKNOWN
+        if (h.id in ownedHats) return BuyResult.ALREADY_OWNED
+        if (coins < h.price) return BuyResult.NOT_ENOUGH
+        coins -= h.price
+        ownedHats.add(h.id)
+        store.putInt(COINS, coins)
+        store.putString(OWNED_HATS, ownedHats.joinToString(","))
+        return BuyResult.OK
+    }
+
+    fun selectHat(id: String): Boolean {
+        if (id !in ownedHats) return false
+        selectedHat = id
+        store.putString(HAT, id)
+        return true
+    }
+
+    fun selectTone(id: String): Boolean {
+        if (SkinTones.all.none { it.id == id }) return false
+        selectedTone = id
+        store.putString(TONE, id)
+        return true
+    }
+
     fun select(id: String): Boolean {
         if (id !in owned) return false
         selected = id
@@ -187,6 +255,9 @@ class Profile(private val store: Store) {
         private const val SELECTED = "selected"
         private const val OWNED_OUTFITS = "owned_outfits"
         private const val OUTFIT = "outfit"
+        private const val OWNED_HATS = "owned_hats"
+        private const val HAT = "hat"
+        private const val TONE = "tone"
         private const val PROGRESS = "progress"
     }
 }

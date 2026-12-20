@@ -142,4 +142,39 @@ class ProfileTest {
         assertEquals(6, p.coins)
         assertEquals(6, Profile(store).coins)
     }
+
+    @Test
+    fun hatsAreBoughtOnceAndPersist() {
+        val store = MapStore()
+        val p = Profile(store)
+        assertEquals(BuyResult.NOT_ENOUGH, p.buyHat("cap"))
+        assertFalse(p.selectHat("cap"))
+        p.addCoins(60)
+        assertEquals(BuyResult.OK, p.buyHat("cap"))
+        assertEquals(BuyResult.ALREADY_OWNED, p.buyHat("cap"))
+        assertEquals(35, p.coins)
+        assertTrue(p.selectHat("cap"))
+        val again = Profile(store)
+        assertTrue(again.ownsHat("cap"))
+        assertEquals("cap", again.selectedHat)
+        assertEquals(BuyResult.UNKNOWN, again.buyHat("zzz"))
+    }
+
+    @Test
+    fun skinTonesAreFreeAndPersist() {
+        val store = MapStore()
+        val p = Profile(store)
+        assertEquals("olive", p.selectedTone)
+        assertTrue(p.selectTone("dark"))
+        assertFalse(p.selectTone("viola"))
+        assertEquals("dark", Profile(store).selectedTone)
+        assertEquals(SkinTones.all.size, SkinTones.all.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun hatIdsAreUniqueAndTheFirstIsFree() {
+        assertEquals(0, Hats.all[0].price)
+        assertEquals(HatKind.NONE, Hats.all[0].kind)
+        assertEquals(Hats.all.size, Hats.all.map { it.id }.toSet().size)
+    }
 }

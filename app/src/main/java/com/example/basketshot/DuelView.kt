@@ -61,6 +61,8 @@ class DuelView(
 
     private val outfits: Array<Outfit>
     private val skins: Array<Skin>
+    private val tones: IntArray
+    private val hats: Array<Hat>
 
     init {
         val mine = Outfits.byId(profile.selectedOutfit)
@@ -69,6 +71,11 @@ class DuelView(
         val myBall = Skins.byId(profile.selected)
         val theirBall = Skins.byId(if (myBall.id == "fire") "ice" else "fire")
         skins = arrayOf(myBall, theirBall)
+        val myTone = SkinTones.byId(profile.selectedTone)
+        val all = SkinTones.all
+        val theirTone = all[(all.indexOf(myTone) + 2) % all.size]
+        tones = intArrayOf(myTone.color, theirTone.color)
+        hats = arrayOf(Hats.byId(profile.selectedHat), Hats.all[0])
     }
 
     private val bg = Paint()
@@ -404,7 +411,7 @@ class DuelView(
         val dir = if (f.side == 0) -1f else 1f // verso l'avversario
         val feet = DuelModel.GROUND - f.lift
         val x = f.x
-        val skin = 0xFFFFD6A5.toInt()
+        val skin = tones[f.side]
         val flash = f.flash > 0f
         val body = if (flash) Color.WHITE else o.jersey
         val shorts = if (flash) Color.WHITE else o.shorts
@@ -419,6 +426,7 @@ class DuelView(
             c.drawLine(x + dir * 30f, DuelModel.GROUND - 14f, x + dir * 100f, DuelModel.GROUND - 14f, line)
             fill.color = skin
             c.drawCircle(x - dir * 120f, DuelModel.GROUND - 22f, DuelModel.HEAD_R, fill)
+            HatArt.draw(c, hats[f.side], x - dir * 120f, DuelModel.GROUND - 22f, DuelModel.HEAD_R, -dir)
             return
         }
 
@@ -449,6 +457,7 @@ class DuelView(
         c.drawArc(x - DuelModel.HEAD_R, headY - DuelModel.HEAD_R, x + DuelModel.HEAD_R, headY + DuelModel.HEAD_R, 180f, 180f, true, fill)
         fill.color = 0xFF222222.toInt()
         c.drawCircle(x + dir * 12f, headY + 2f, 4f, fill)
+        HatArt.draw(c, hats[f.side], x, headY, DuelModel.HEAD_R, dir)
         // Braccio davanti con la palla in mano
         var hx = model.muzzleX(f.side)
         var hy = model.muzzleY(f.side)

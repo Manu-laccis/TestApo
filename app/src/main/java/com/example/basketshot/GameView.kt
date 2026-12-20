@@ -111,8 +111,8 @@ class GameView(
 
     private fun tabRect(i: Int): RectF {
         val p = shopPanel()
-        val left = p.left + width * 0.04f + i * width * 0.43f
-        return RectF(left, p.top + height * 0.012f, left + width * 0.39f, p.top + height * 0.072f)
+        val left = p.left + width * 0.02f + i * width * 0.208f
+        return RectF(left, p.top + height * 0.012f, left + width * 0.196f, p.top + height * 0.072f)
     }
 
     private fun shopTouch(x: Float, y: Float) {
@@ -120,12 +120,41 @@ class GameView(
             shopOpen = false
             return
         }
-        for (t in 0..1) {
+        for (t in 0..3) {
             if (tabRect(t).contains(x, y)) {
                 shopTab = t
                 shopMessage = ""
                 return
             }
+        }
+        if (shopTab == 2) {
+            for ((i, hat) in Hats.all.withIndex()) {
+                if (!rowButton(i).contains(x, y)) continue
+                if (profile.ownsHat(hat.id)) {
+                    profile.selectHat(hat.id)
+                    setShopMessage("${hat.name} in uso")
+                } else {
+                    when (profile.buyHat(hat.id)) {
+                        BuyResult.OK -> {
+                            profile.selectHat(hat.id)
+                            setShopMessage("Comprato: ${hat.name}")
+                        }
+                        BuyResult.NOT_ENOUGH -> setShopMessage("Monete insufficienti")
+                        else -> {}
+                    }
+                }
+                return
+            }
+            return
+        }
+        if (shopTab == 3) {
+            for ((i, t) in SkinTones.all.withIndex()) {
+                if (!rowButton(i).contains(x, y)) continue
+                profile.selectTone(t.id)
+                setShopMessage("Pelle ${t.name.lowercase()} in uso")
+                return
+            }
+            return
         }
         if (shopTab == 1) {
             for ((i, o) in Outfits.all.withIndex()) {
@@ -319,7 +348,8 @@ class GameView(
         val lean = (-pullX / model.maxPull).coerceIn(-1f, 1f)
         val crouch = (kotlin.math.hypot(pullX, pullY) / model.maxPull).coerceIn(0f, 1f)
         val jump = if (jumpAge in 0f..1f) jumpAge else 0f
-        shooter.draw(c, w, h, w / 2f, w / 2f, h * 0.82f, model.radius, lean, crouch, jump, Outfits.byId(profile.selectedOutfit))
+        shooter.draw(c, w, h, w / 2f, w / 2f, h * 0.82f, model.radius, lean, crouch, jump, Outfits.byId(profile.selectedOutfit),
+            SkinTones.byId(profile.selectedTone).color, Hats.byId(profile.selectedHat))
     }
 
     private fun drawBall(c: Canvas) {
@@ -345,6 +375,18 @@ class GameView(
         c.drawArc(x + r * 0.4f, y - r, x + r * 1.6f, y + r, 120f, 120f, false, stroke)
     }
 
+    /** Una testa con pelle e cappello, per le anteprime nel negozio. */
+    private fun drawHeadIcon(c: Canvas, x: Float, y: Float, r: Float, tone: Int, hat: Hat) {
+        val hair = Outfits.byId(profile.selectedOutfit).hair
+        fill.color = tone
+        c.drawCircle(x, y, r, fill)
+        fill.color = hair
+        c.drawArc(x - r, y - r, x + r, y + r, 180f, 180f, true, fill)
+        fill.color = 0xFF222222.toInt()
+        c.drawCircle(x + r * 0.38f, y + r * 0.05f, r * 0.1f, fill)
+        HatArt.draw(c, hat, x, y, r, 1f)
+    }
+
     /** Una piccola figura dal vestito scelto, per l'anteprima nel negozio. */
     private fun drawOutfitIcon(c: Canvas, x: Float, y: Float, s: Float, o: Outfit) {
         fill.color = o.hair
@@ -353,7 +395,7 @@ class GameView(
         c.drawRoundRect(x - s * 0.8f, y - s * 0.6f, x + s * 0.8f, y + s * 0.35f, s * 0.2f, s * 0.2f, fill)
         fill.color = o.shorts
         c.drawRect(x - s * 0.7f, y + s * 0.35f, x + s * 0.7f, y + s * 0.95f, fill)
-        fill.color = 0xFFE0A87A.toInt()
+        fill.color = SkinTones.byId(profile.selectedTone).color
         c.drawRect(x - s * 0.55f, y + s * 0.95f, x - s * 0.1f, y + s * 1.35f, fill)
         c.drawRect(x + s * 0.1f, y + s * 0.95f, x + s * 0.55f, y + s * 1.35f, fill)
     }
@@ -411,14 +453,14 @@ class GameView(
         fill.color = 0xFF10204A.toInt()
         c.drawRoundRect(p, w * 0.04f, w * 0.04f, fill)
 
-        for ((t, label) in listOf("PALLONI", "GIOCATORE").withIndex()) {
+        for ((t, label) in listOf("PALLONI", "VESTITI", "CAPPELLI", "PELLE").withIndex()) {
             val r = tabRect(t)
             fill.color = if (shopTab == t) 0xFFF28C28.toInt() else 0xFF1F3A7A.toInt()
             c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fill)
             text.textAlign = Paint.Align.CENTER
-            text.textSize = w * 0.04f
+            text.textSize = w * 0.03f
             text.color = Color.WHITE
-            c.drawText(label, r.centerX(), r.centerY() + w * 0.014f, text)
+            c.drawText(label, r.centerX(), r.centerY() + w * 0.011f, text)
         }
         drawCoin(c, w * 0.40f, p.top + h * 0.088f, w * 0.03f)
         text.textAlign = Paint.Align.LEFT
@@ -429,7 +471,12 @@ class GameView(
         text.color = 0xAAFFFFFF.toInt()
         c.drawText("  canestro +${Profile.COINS_PER_BASKET} · ogni ${Profile.BONUS_EVERY} +${Profile.BONUS}", w * 0.56f, p.top + h * 0.088f + w * 0.012f, text)
 
-        val count = if (shopTab == 0) Skins.all.size else Outfits.all.size
+        val count = when (shopTab) {
+            0 -> Skins.all.size
+            1 -> Outfits.all.size
+            2 -> Hats.all.size
+            else -> SkinTones.all.size
+        }
         for (i in 0 until count) {
             val row = rowRect(i)
             val name: String
@@ -437,21 +484,36 @@ class GameView(
             val price: Int
             val owned: Boolean
             val inUse: Boolean
-            if (shopTab == 0) {
-                val skin = Skins.all[i]
-                name = skin.name; note = skin.perk.text; price = skin.price
-                owned = profile.owns(skin.id); inUse = skin.id == profile.selected
-            } else {
-                val o = Outfits.all[i]
-                name = o.name; note = o.note; price = o.price
-                owned = profile.ownsOutfit(o.id); inUse = o.id == profile.selectedOutfit
+            when (shopTab) {
+                0 -> {
+                    val skin = Skins.all[i]
+                    name = skin.name; note = skin.perk.text; price = skin.price
+                    owned = profile.owns(skin.id); inUse = skin.id == profile.selected
+                }
+                1 -> {
+                    val o = Outfits.all[i]
+                    name = o.name; note = o.note; price = o.price
+                    owned = profile.ownsOutfit(o.id); inUse = o.id == profile.selectedOutfit
+                }
+                2 -> {
+                    val hat = Hats.all[i]
+                    name = hat.name; note = hat.note; price = hat.price
+                    owned = profile.ownsHat(hat.id); inUse = hat.id == profile.selectedHat
+                }
+                else -> {
+                    val t = SkinTones.all[i]
+                    name = "Pelle ${t.name.lowercase()}"; note = "Solo estetica"; price = 0
+                    owned = true; inUse = t.id == profile.selectedTone
+                }
             }
             fill.color = if (inUse) 0xFF1F3A7A.toInt() else 0xFF182C5E.toInt()
             c.drawRoundRect(row, w * 0.025f, w * 0.025f, fill)
-            if (shopTab == 0) {
-                drawSkinBall(c, row.left + row.height() * 0.6f, row.centerY(), row.height() * 0.3f, Skins.all[i])
-            } else {
-                drawOutfitIcon(c, row.left + row.height() * 0.6f, row.centerY(), row.height() * 0.34f, Outfits.all[i])
+            val ix = row.left + row.height() * 0.6f
+            when (shopTab) {
+                0 -> drawSkinBall(c, ix, row.centerY(), row.height() * 0.3f, Skins.all[i])
+                1 -> drawOutfitIcon(c, ix, row.centerY(), row.height() * 0.34f, Outfits.all[i])
+                2 -> drawHeadIcon(c, ix, row.centerY(), row.height() * 0.3f, SkinTones.byId(profile.selectedTone).color, Hats.all[i])
+                else -> drawHeadIcon(c, ix, row.centerY(), row.height() * 0.3f, SkinTones.all[i].color, Hats.byId(profile.selectedHat))
             }
             text.textAlign = Paint.Align.LEFT
             text.textSize = w * 0.045f
