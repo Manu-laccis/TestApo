@@ -127,6 +127,13 @@ class Profile(private val store: Store) {
     var selectedTone: String = SkinTones.byId(store.getString(TONE, "olive")).id
         private set
 
+    /** Aspetto del giocatore 2 (secondo giocatore locale o bot nel 1 contro 1). */
+    var selectedHat2: String = Hats.all[0].id
+        private set
+    var selectedTone2: String =
+        SkinTones.byId(store.getString(TONE2, SkinTones.all[(SkinTones.all.indexOf(SkinTones.byId(store.getString(TONE, "olive"))) + 2) % SkinTones.all.size].id)).id
+        private set
+
     init {
         store.getString(OWNED, "").split(',')
             .filter { id -> Skins.all.any { it.id == id } }
@@ -143,6 +150,8 @@ class Profile(private val store: Store) {
             .forEach { ownedHats.add(it) }
         val savedHat = store.getString(HAT, Hats.all[0].id)
         if (savedHat in ownedHats) selectedHat = savedHat
+        val savedHat2 = store.getString(HAT2, Hats.all[0].id)
+        if (savedHat2 in ownedHats) selectedHat2 = savedHat2
     }
 
     fun updateBest(value: Int) {
@@ -238,6 +247,23 @@ class Profile(private val store: Store) {
         return true
     }
 
+    /** Cappello del giocatore 2: deve essere già posseduto. */
+    fun selectHat2(id: String): Boolean {
+        if (id !in ownedHats) return false
+        selectedHat2 = id
+        store.putString(HAT2, id)
+        return true
+    }
+
+    fun selectTone2(id: String): Boolean {
+        if (SkinTones.all.none { it.id == id }) return false
+        selectedTone2 = id
+        store.putString(TONE2, id)
+        return true
+    }
+
+    fun ownedHatIds(): List<String> = Hats.all.map { it.id }.filter { it in ownedHats }
+
     fun select(id: String): Boolean {
         if (id !in owned) return false
         selected = id
@@ -258,6 +284,8 @@ class Profile(private val store: Store) {
         private const val OWNED_HATS = "owned_hats"
         private const val HAT = "hat"
         private const val TONE = "tone"
+        private const val HAT2 = "hat2"
+        private const val TONE2 = "tone2"
         private const val PROGRESS = "progress"
     }
 }

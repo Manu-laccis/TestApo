@@ -28,7 +28,7 @@ class DuelView(
     private val onExit: () -> Unit
 ) : View(context) {
 
-    private enum class Screen { MODE, LEVEL, FIGHT }
+    private enum class Screen { MODE, LEVEL, LOOK, FIGHT }
 
     private class Drag(val side: Int, val sx: Float, val sy: Float, val t0: Long) {
         var cx = sx
@@ -61,8 +61,13 @@ class DuelView(
 
     private val outfits: Array<Outfit>
     private val skins: Array<Skin>
-    private val tones: IntArray
-    private val hats: Array<Hat>
+    private var tones: IntArray = IntArray(2)
+    private var hats: Array<Hat> = arrayOf(Hats.all[0], Hats.all[0])
+
+    private fun applyLook() {
+        tones = intArrayOf(SkinTones.byId(profile.selectedTone).color, SkinTones.byId(profile.selectedTone2).color)
+        hats = arrayOf(Hats.byId(profile.selectedHat), Hats.byId(profile.selectedHat2))
+    }
 
     init {
         val mine = Outfits.byId(profile.selectedOutfit)
@@ -71,11 +76,7 @@ class DuelView(
         val myBall = Skins.byId(profile.selected)
         val theirBall = Skins.byId(if (myBall.id == "fire") "ice" else "fire")
         skins = arrayOf(myBall, theirBall)
-        val myTone = SkinTones.byId(profile.selectedTone)
-        val all = SkinTones.all
-        val theirTone = all[(all.indexOf(myTone) + 2) % all.size]
-        tones = intArrayOf(myTone.color, theirTone.color)
-        hats = arrayOf(Hats.byId(profile.selectedHat), Hats.all[0])
+        applyLook()
     }
 
     private val bg = Paint()
@@ -113,7 +114,7 @@ class DuelView(
     fun onBack() {
         when (screen) {
             Screen.FIGHT -> screen = Screen.MODE
-            Screen.LEVEL -> screen = Screen.MODE
+            Screen.LEVEL, Screen.LOOK -> screen = Screen.MODE
             Screen.MODE -> onExit()
         }
         drags.clear()
@@ -149,6 +150,30 @@ class DuelView(
 
     private fun exitButton(): RectF = RectF(worldW / 2f - 90f, 18f, worldW / 2f + 90f, 74f)
 
+    private fun lookRow(r: Int) = RectF(worldW / 2f - 330f, 250f + r * 120f, worldW / 2f + 330f, 250f + r * 120f + 100f)
+    private fun lookArrow(r: Int, right: Boolean): RectF {
+        val b = lookRow(r)
+        return if (right) RectF(b.right - 110f, b.top, b.right, b.bottom) else RectF(b.left, b.top, b.left + 110f, b.bottom)
+    }
+
+    private fun <T> cycle(list: List<T>, cur: T, dir: Int): T =
+        list[((list.indexOf(cur).coerceAtLeast(0)) + dir + list.size) % list.size]
+
+    private fun lookDown(x: Float, y: Float) {
+        if (lookRow(4).contains(x, y)) { screen = Screen.MODE; return }
+        for (r in 0..3) for (right in listOf(false, true)) {
+            if (!lookArrow(r, right).contains(x, y)) continue
+            val dir = if (right) 1 else -1
+            when (r) {
+                0 -> profile.selectHat(cycle(profile.ownedHatIds(), profile.selectedHat, dir))
+                1 -> profile.selectTone(cycle(SkinTones.all.map { it.id }, profile.selectedTone, dir))
+                2 -> profile.selectHat2(cycle(profile.ownedHatIds(), profile.selectedHat2, dir))
+                3 -> profile.selectTone2(cycle(SkinTones.all.map { it.id }, profile.selectedTone2, dir))
+            }
+            applyLook()
+        }
+    }
+
     private fun overButton(i: Int): RectF = button(i, 500f, 130f, 100f)
 
     private fun levelButton(i: Int): RectF = button(i, 230f, 120f, 100f)
@@ -181,8 +206,10 @@ class DuelView(
             Screen.MODE -> when {
                 button(0).contains(x, y) -> startFight(false)
                 button(1).contains(x, y) -> screen = Screen.LEVEL
-                button(2).contains(x, y) -> onExit()
+                button(2).contains(x, y) -> screen = Screen.LOOK
+                button(3).contains(x, y) -> onExit()
             }
+            Screen.LOOK -> lookDown(x, y)
             Screen.LEVEL -> when {
                 levelButton(0).contains(x, y) -> { level = BotLevel.EASY; startFight(true) }
                 levelButton(1).contains(x, y) -> { level = BotLevel.MEDIUM; startFight(true) }
@@ -254,7 +281,7 @@ class DuelView(
             drawFight(canvas)
         } else {
             drawFighterPreview(canvas)
-            if (screen == Screen.MODE) drawModeMenu(canvas) else drawLevelMenu(canvas)
+            when (screen) { Screen.MODE -> drawModeMenu(canvas); Screen.LOOK -> drawLookMenu(canvas); else -> drawLevelMenu(canvas) }
         }
         canvas.restore()
         postInvalidateOnAnimation()
@@ -591,7 +618,34 @@ class DuelView(
         title(c, "1 VS 1", "Le palle diventano armi: azzera la salute dell'avversario")
         drawButton(c, button(0), "LOCALE", 0xFF1565C0.toInt(), "2 giocatori sullo stesso telefono")
         drawButton(c, button(1), "BOT", 0xFFC62828.toInt(), "Sfida il telefono")
-        drawButton(c, button(2), "INDIETRO", 0xFF37474F.toInt())
+        drawButton(c, button(2), "ASPETTO", 0xFF6A1B9A.toInt(), "Cappellino e colore della pelle dei giocatori")
+        drawButton(c, button(3), "INDIETRO", 0xFF37474F.toInt())
+    }
+
+    private fun drawLookMenu(c: Canvas) {
+        text.textAlign = Paint.Align.CENTER
+        text.color = Color.WHITE
+        text.textSize = 70f
+        c.drawText("ASPETTO", worldW / 2f, 130f, text)
+        text.textSize = 28f
+        text.color = 0xCCFFFFFF.toInt()
+        c.drawText("Giocatore 1 (destra) · Giocatore 2 / Bot (sinistra) · i cappelli si comprano nel negozio", worldW / 2f, 185f, text)
+        val rows = listOf(
+            "G1 cappello: " + Hats.byId(profile.selectedHat).name,
+            "G1 pelle: " + SkinTones.byId(profile.selectedTone).name,
+            "G2 cappello: " + Hats.byId(profile.selectedHat2).name,
+            "G2 pelle: " + SkinTones.byId(profile.selectedTone2).name
+        )
+        for (r in 0..3) {
+            val b = lookRow(r)
+            drawButton(c, b, rows[r], if (r < 2) 0xFF1565C0.toInt() else 0xFFC62828.toInt())
+            text.color = Color.WHITE
+            text.textSize = 56f
+            text.textAlign = Paint.Align.CENTER
+            c.drawText("<", lookArrow(r, false).centerX(), b.centerY() + 20f, text)
+            c.drawText(">", lookArrow(r, true).centerX(), b.centerY() + 20f, text)
+        }
+        drawButton(c, lookRow(4), "INDIETRO", 0xFF37474F.toInt())
     }
 
     private fun drawLevelMenu(c: Canvas) {
