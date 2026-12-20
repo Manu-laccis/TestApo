@@ -1,5 +1,6 @@
 package com.example.basketshot
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -26,10 +27,22 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     private val seen = IntArray(2)
     private val drags = arrayOfNulls<Drag>(2)
     private val dragIds = IntArray(2) { -1 }
-    private val ballColors = intArrayOf(
-        Skins.byId(profile.selected).base,
-        Skins.byId(if (profile.selected == "ice") "fire" else "ice").base
+    private val balls = arrayOf(
+        Skins.byId(profile.selected),
+        Skins.byId(if (profile.selected == "ice") "fire" else "ice")
     )
+    private val outfits = run {
+        val mine = Outfits.byId(profile.selectedOutfit)
+        arrayOf(mine, Outfits.byId(if (mine.id == "blue") "red" else "blue"))
+    }
+    private val tones = intArrayOf(SkinTones.byId(profile.selectedTone).color, SkinTones.byId(profile.selectedTone2).color)
+    private val hats = arrayOf(Hats.byId(profile.selectedHat), Hats.byId(profile.selectedHat2))
+    private val shooters = arrayOf(ShooterArt(), ShooterArt())
+    private val jumpAge = floatArrayOf(1f, 1f)
+    private val prevState = arrayOf(BasketModel.State.READY, BasketModel.State.READY)
+    private val courts = arrayOfNulls<Bitmap>(2)
+    private val confetti = Confetti()
+    private var shownWinner = -1
 
     private var w = 1f
     private var h = 1f
@@ -51,6 +64,10 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
         w = width.toFloat()
         h = height.toFloat()
         for (m in models) m.resize(w / 2f, h)
+        for (i in 0..1) {
+            courts[i]?.recycle()
+            courts[i] = try { CourtArt.render(width / 2, height) } catch (_: OutOfMemoryError) { null }
+        }
         bg.shader = LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(0xFF0B1F44.toInt(), 0xFF17356B.toInt(), 0xFF2A1B3D.toInt()),
@@ -63,6 +80,8 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
         for (i in 0..1) {
             models[i].restart()
             seen[i] = models[i].basketCount
+            jumpAge[i] = 1f
+            prevState[i] = BasketModel.State.READY
             drags[i] = null
             dragIds[i] = -1
         }
@@ -119,7 +138,20 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     // ------------------------------------------------------------------ logica
 
     fun update(dt: Float) {
-        if (rules.winner >= 0) return
+        confetti.update(dt, h)
+        if (rules.winner >= 0) {
+            if (shownWinner != rules.winner) {
+                shownWinner = rules.winner
+                confetti.rain(w, h, 150, gold = true)
+            }
+            return
+        }
+        shownWinner = -1
+        for (i in 0..1) {
+            if (prevState[i] == BasketModel.State.READY && models[i].state == BasketModel.State.FLYING) jumpAge[i] = 0f
+            prevState[i] = models[i].state
+            jumpAge[i] += dt / 0.4f
+        }
         for (i in 0..1) {
             val m = models[i]
             m.update(dt)
@@ -149,16 +181,14 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
         c.drawLine(w / 2f, 0f, w / 2f, h, stroke)
         drawButton(c, exitButton(), "ESCI", 0xFF37474F.toInt(), 30f)
         if (rules.winner >= 0) drawWinner(c)
+        drawConfetti(c)
     }
 
     private fun drawHalf(c: Canvas, i: Int) {
         val m = models[i]
         val hw = w / 2f
-        fill.shader = null
-        c.drawRect(0f, 0f, hw, h, bg)
-        // pavimento
-        fill.color = 0xFF8D5B2E.toInt()
-        c.drawRect(0f, h * 0.9f, hw, h, fill)
+        val art = courts[i]
+        if (art != null) c.drawBitmap(art, 0f, 0f, null) else c.drawRect(0f, 0f, hw, h, bg)
         // tabellone
         val r = m.radius
         val half = m.halfWidth * 1.45f
@@ -169,28 +199,68 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
         stroke.strokeWidth = r * 0.14f
         rect.set(m.hoopX - m.halfWidth * 0.55f, m.hoopY - r * 2.9f, m.hoopX + m.halfWidth * 0.55f, m.hoopY - r * 0.9f)
         c.drawRect(rect, stroke)
-        if (m.ballInNet) drawBall(c, m, i)
-        drawRim(c, m)
-        if (!m.ballInNet) drawBall(c, m, i)
-        // mira
+        // giocatore
         val d = drags[i]
-        if (d != null && m.state == BasketModel.State.READY) {
-            fill.color = 0xCCFFFFFF.toInt()
-            for ((px, py) in m.trajectory(d.sx - d.cx, d.sy - d.cy)) c.drawCircle(px, py, r * 0.2f, fill)
+        val aiming = d != null && m.state == BasketModel.State.READY
+        val pullX = if (aiming) d!!.sx - d.cx else 0f
+        val pullY = if (aiming) d!!.sy - d.cy else 0f
+        val lean = (-pullX / m.maxPull).coerceIn(-1f, 1f)
+        val crouch = (kotlin.math.hypot(pullX, pullY) / m.maxPull).coerceIn(0f, 1f)
+        val jump = if (jumpAge[i] in 0f..1f) jumpAge[i] else 0f
+        shooters[i].draw(c, hw, h, hw / 2f, hw / 2f, h * 0.82f, r, lean, crouch, jump, outfits[i], tones[i], hats[i])
+        // mira
+        if (aiming) {
+            val pts = m.trajectory(pullX, pullY)
+            fill.color = Color.WHITE
+            for ((k, p) in pts.withIndex()) {
+                fill.alpha = (255 * (1f - k / pts.size.toFloat() * 0.8f)).toInt()
+                c.drawCircle(p.first, p.second, r * (0.22f - 0.1f * k / pts.size), fill)
+            }
+            fill.alpha = 255
         }
-        // contatore
+        if (m.ballInNet) {
+            drawBall(c, m, i)
+            drawRim(c, m)
+        } else {
+            drawRim(c, m)
+            drawBall(c, m, i)
+        }
+        drawHud(c, m, i)
+    }
+
+    private fun drawHud(c: Canvas, m: BasketModel, i: Int) {
+        val hw = w / 2f
+        val u = minOf(hw, h)
+        val accent = if (i == 0) 0xFF1565C0.toInt() else 0xFFC62828.toInt()
+        // targhetta col contatore
+        // Giocatore 1 (metà destra): targhetta a destra, per non finire sotto il tasto ESCI al centro
+        val plateLeft = if (i == 0) hw - u * 0.03f - u * 0.5f else u * 0.03f
+        rect.set(plateLeft, u * 0.03f, plateLeft + u * 0.5f, u * 0.03f + u * 0.17f)
+        fill.color = 0xAA000000.toInt()
+        c.drawRoundRect(rect, u * 0.03f, u * 0.03f, fill)
+        fill.color = accent
+        c.drawRoundRect(rect.left, rect.top, rect.left + u * 0.02f, rect.bottom, u * 0.01f, u * 0.01f, fill)
         text.textAlign = Paint.Align.LEFT
         text.color = Color.WHITE
-        text.textSize = 44f
-        c.drawText("Canestri: ${rules.counts[i]}", 24f, 64f, text)
-        text.textSize = 28f
+        text.textSize = u * 0.065f
+        c.drawText("Canestri: ${rules.counts[i]}", rect.left + u * 0.04f, rect.top + u * 0.075f, text)
+        text.textSize = u * 0.04f
         text.color = 0xCCFFFFFF.toInt()
-        c.drawText("Giocatore ${if (i == 0) 1 else 2}", 24f, 100f, text)
-        if (m.popupAge < 1f && m.popup.isNotEmpty() && m.popup != "GAME OVER") {
+        c.drawText("Giocatore ${if (i == 0) 1 else 2} · primo a ${ShootoutRules.TARGET}", rect.left + u * 0.04f, rect.top + u * 0.14f, text)
+        if (m.popupAge < 1.1f && m.popup.isNotEmpty() && m.popup != "GAME OVER") {
+            val t = minOf(1f, m.popupAge / 1.1f)
             text.textAlign = Paint.Align.CENTER
-            text.color = 0xFFFFC107.toInt()
-            text.textSize = 56f
-            c.drawText(m.popup, hw / 2f, h * 0.5f, text)
+            text.color = 0xFFFFFFFF.toInt()
+            text.alpha = (255 * (1f - t)).toInt()
+            text.textSize = u * 0.1f
+            c.drawText(m.popup, hw / 2f, h * 0.5f - h * 0.05f * t, text)
+            text.alpha = 255
+        }
+        if (m.state == BasketModel.State.READY && rules.counts[i] == 0 && drags[i] == null) {
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = u * 0.04f
+            text.color = 0xCCFFFFFF.toInt()
+            c.drawText("Trascina all'indietro e rilascia", hw / 2f, h * 0.70f, text)
         }
     }
 
@@ -207,6 +277,11 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
             val f = k / 4f
             c.drawLine(left + (right - left) * f, y, left + inset + (right - left - 2 * inset) * f, bottom, stroke)
         }
+        for (k in 1..2) {
+            val yy = y + (bottom - y) * k / 3f
+            val shrink = inset * k / 3f
+            c.drawLine(left + shrink, yy, right - shrink, yy, stroke)
+        }
         stroke.color = 0xFFF28C28.toInt()
         stroke.strokeWidth = m.rimRadius * 2f
         c.drawLine(left, y, right, y, stroke)
@@ -216,25 +291,50 @@ class ShootoutGame(profile: Profile, private val onExit: () -> Unit) {
     }
 
     private fun drawBall(c: Canvas, m: BasketModel, i: Int) {
+        val skin = balls[i]
         val span = (m.restY - m.hoopY).coerceAtLeast(1f)
-        val t = ((m.ballY - m.hoopY) / span).coerceIn(0f, 1f)
-        val rr = m.radius * (0.6f + 0.4f * t)
-        fill.color = ballColors[i]
-        c.drawCircle(m.ballX, m.ballY, rr, fill)
-        stroke.color = 0x88000000.toInt()
-        stroke.strokeWidth = rr * 0.08f
-        c.drawLine(m.ballX - rr, m.ballY, m.ballX + rr, m.ballY, stroke)
-        c.drawLine(m.ballX, m.ballY - rr, m.ballX, m.ballY + rr, stroke)
+        val far = ((m.restY - m.ballY) / span).coerceIn(0f, 1f)
+        val r = m.radius * (1f - 0.22f * far)
+        val x = m.ballX
+        val y = m.ballY
+        if (skin.glow != 0) {
+            fill.color = skin.glow
+            c.drawCircle(x, y, r * 1.35f, fill)
+        }
+        fill.color = skin.base
+        c.drawCircle(x, y, r, fill)
+        stroke.color = skin.seam
+        stroke.strokeWidth = r * 0.08f
+        c.drawCircle(x, y, r, stroke)
+        c.drawLine(x - r, y, x + r, y, stroke)
+        c.drawLine(x, y - r, x, y + r, stroke)
+        c.drawArc(x - r * 1.6f, y - r, x - r * 0.4f, y + r, -60f, 120f, false, stroke)
+        c.drawArc(x + r * 0.4f, y - r, x + r * 1.6f, y + r, 120f, 120f, false, stroke)
     }
 
     private fun drawWinner(c: Canvas) {
         fill.color = 0xAA000000.toInt()
         c.drawRect(0f, 0f, w, h, fill)
+        val u = minOf(w / 2f, h)
         text.textAlign = Paint.Align.CENTER
         text.color = 0xFFFFC107.toInt()
-        text.textSize = 96f
+        text.textSize = u * 0.14f
         c.drawText("Giocatore ${if (rules.winner == 0) 1 else 2} vince!", w / 2f, h * 0.42f, text)
+        text.textSize = u * 0.07f
+        text.color = Color.WHITE
+        c.drawText("${rules.counts[1]}  -  ${rules.counts[0]}", w / 2f, h * 0.5f, text)
         drawButton(c, replayButton(), "Rigioca", 0xFF2E7D32.toInt(), 52f)
+    }
+
+    private fun drawConfetti(c: Canvas) {
+        for (p in confetti.pieces) {
+            fill.color = p.color
+            c.save()
+            c.translate(p.x, p.y)
+            c.rotate(p.angle)
+            c.drawRect(-p.size, -p.size * 0.5f, p.size, p.size * 0.5f, fill)
+            c.restore()
+        }
     }
 
     private fun drawButton(c: Canvas, r: RectF, label: String, color: Int, size: Float) {
