@@ -28,7 +28,7 @@ class DuelView(
     private val onExit: () -> Unit
 ) : View(context) {
 
-    private enum class Screen { MODE, LEVEL, LOOK, LOCAL, SHOOT, FIGHT }
+    private enum class Screen { MODE, LEVEL, LOOK, LOCAL, SHOOT, BASKET, FIGHT }
 
     private class Drag(val side: Int, val sx: Float, val sy: Float, val t0: Long) {
         var cx = sx
@@ -45,6 +45,7 @@ class DuelView(
 
     private val model = DuelModel()
     private val shoot = ShootoutGame(profile) { screen = Screen.LOCAL }
+    private val basket = Basket1v1Game(profile) { screen = Screen.LOCAL }
     private var screen = Screen.MODE
     private var vsBot = false
     private var level = BotLevel.MEDIUM
@@ -100,6 +101,7 @@ class DuelView(
         if (w > 0 && h > 0) {
             sc = h / DuelModel.H
             shoot.resize(w, h)
+            basket.resize(w, h)
             model.resize(w / sc)
             bg.shader = LinearGradient(
                 0f, 0f, 0f, DuelModel.GROUND,
@@ -117,7 +119,7 @@ class DuelView(
         when (screen) {
             Screen.FIGHT -> screen = Screen.MODE
             Screen.LEVEL, Screen.LOOK, Screen.LOCAL -> screen = Screen.MODE
-            Screen.SHOOT -> screen = Screen.LOCAL
+            Screen.SHOOT, Screen.BASKET -> screen = Screen.LOCAL
             Screen.MODE -> onExit()
         }
         drags.clear()
@@ -188,6 +190,10 @@ class DuelView(
             shoot.touch(e)
             return true
         }
+        if (screen == Screen.BASKET) {
+            basket.touch(e)
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
@@ -220,9 +226,10 @@ class DuelView(
             Screen.LOCAL -> when {
                 button(0).contains(x, y) -> startFight(false)
                 button(1).contains(x, y) -> { shoot.resize(width, height); shoot.start(); screen = Screen.SHOOT }
-                button(2).contains(x, y) -> screen = Screen.MODE
+                button(2).contains(x, y) -> { basket.resize(width, height); basket.start(); screen = Screen.BASKET }
+                button(3).contains(x, y) -> screen = Screen.MODE
             }
-            Screen.SHOOT -> {}
+            Screen.SHOOT, Screen.BASKET -> {}
             Screen.LEVEL -> when {
                 levelButton(0).contains(x, y) -> { level = BotLevel.EASY; startFight(true) }
                 levelButton(1).contains(x, y) -> { level = BotLevel.MEDIUM; startFight(true) }
@@ -290,6 +297,13 @@ class DuelView(
         if (screen == Screen.SHOOT) {
             shoot.update(dt)
             shoot.draw(canvas)
+            postInvalidateOnAnimation()
+            return
+        }
+
+        if (screen == Screen.BASKET) {
+            basket.update(dt)
+            basket.draw(canvas)
             postInvalidateOnAnimation()
             return
         }
@@ -646,7 +660,8 @@ class DuelView(
         title(c, "LOCALE", "2 giocatori sullo stesso telefono")
         drawButton(c, button(0), "BATTAGLIA", 0xFF1565C0.toInt(), "Le palle diventano armi")
         drawButton(c, button(1), "TIRO A CANESTRO", 0xFFEF6C00.toInt(), "Primo a 15 canestri")
-        drawButton(c, button(2), "INDIETRO", 0xFF37474F.toInt())
+        drawButton(c, button(2), "1 VS 1 BASKET", 0xFF2E7D32.toInt(), "Corri al canestro avversario · primo a 15")
+        drawButton(c, button(3), "INDIETRO", 0xFF37474F.toInt())
     }
 
     private fun drawLookMenu(c: Canvas) {

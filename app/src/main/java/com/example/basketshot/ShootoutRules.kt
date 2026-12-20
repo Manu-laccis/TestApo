@@ -1,7 +1,7 @@
 package com.example.basketshot
 
 /** Regole del "Tiro a Canestro" a due: contatori separati, vince chi arriva per primo a [TARGET]. */
-class ShootoutRules {
+class ShootoutRules(private val target: Int = TARGET) {
     val counts = IntArray(2)
     var winner = -1
         private set
@@ -10,7 +10,7 @@ class ShootoutRules {
     fun add(side: Int, n: Int = 1) {
         if (winner >= 0 || n <= 0) return
         counts[side] += n
-        if (counts[side] >= TARGET) winner = side
+        if (counts[side] >= target) winner = side
     }
 
     fun reset() {
