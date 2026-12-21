@@ -6,10 +6,14 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout project
@@ -43,3 +47,17 @@ jobs:
           name: BasketShot-APK
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/*.apk "BasketShot-${GITHUB_REF_NAME}.apk"
+          cat > notes.md <<'EOF'
+          Basket Shot: tiro a canestro con monete e negozio (palloni, vestiti, cappelli, pelle), duello 1 vs 1 (locale o contro il bot, tre difficoltà), Tiro a Canestro a due e 1 vs 1 Basket.
+
+          Installazione: scarica l'APK e aprilo dal telefono. L'app è firmata con una chiave di prova: se hai una versione precedente installata, disinstallala prima.
+          EOF
+          sed -i 's/^          //' notes.md
+          gh release create "$GITHUB_REF_NAME" "BasketShot-${GITHUB_REF_NAME}.apk" --title "Basket Shot ${GITHUB_REF_NAME#v}" --notes-file notes.md
